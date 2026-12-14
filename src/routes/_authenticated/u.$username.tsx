@@ -188,7 +188,7 @@ function ProfilePage() {
                         album,
                         tier: review.tier,
                         body: review.body,
-                        profile: { profile_name: p.display_name, username: p.username, avatar_url: p.avatar_url },
+                        profile: { display_name: p.display_name, username: p.username, avatar_url: p.avatar_url },
                       });
                     }
                   : undefined
