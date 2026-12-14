@@ -5,19 +5,52 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { resolveRequestOrigin } from "@/lib/server-origin";
 import {
   beginSpotifyAuthorization,
+  beginSpotifyLogin,
+  consumeSpotifyLoginTicket,
   disconnectSpotifyAccount,
   getSpotifyConnectionStatus,
   getUnreviewedSpotifyAlbums,
 } from "@/lib/spotify-link.server";
 
+function validateOriginInput(input: unknown): { origin?: string } {
+  if (input && typeof input === "object" && "origin" in input && typeof (input as { origin?: unknown }).origin === "string") {
+    return { origin: (input as { origin: string }).origin };
+  }
+  return {};
+}
+
+function getSpotifyEncryptionKey(clientSecret?: string): string | undefined {
+  return (
+    process.env["SPOTIFY_TOKEN_ENCRYPTION_KEY"] ||
+    process.env["SUPABASE_SERVICE_ROLE_KEY"] ||
+    clientSecret
+  );
+}
+
+export const startSpotifyLogin = createServerFn({ method: "POST" })
+  .validator(validateOriginInput)
+  .handler(async ({ data }) => {
+    const clientId = process.env["SPOTIFY_CLIENT_ID"];
+    if (!clientId) throw new Error("Spotify is not configured. Missing SPOTIFY_CLIENT_ID.");
+    const request = getRequest();
+    const origin = resolveRequestOrigin(request, data?.origin);
+    return beginSpotifyLogin(origin, clientId);
+  });
+
+export const completeSpotifyLogin = createServerFn({ method: "POST" })
+  .validator((input: unknown) => z.object({ ticket: z.string().min(1) }).parse(input))
+  .handler(async ({ data }) => {
+    const clientSecret = process.env["SPOTIFY_CLIENT_SECRET"];
+    const tokenEncryptionKey = getSpotifyEncryptionKey(clientSecret);
+    if (!tokenEncryptionKey) {
+      throw new Error("Spotify sign-in is not configured");
+    }
+    return consumeSpotifyLoginTicket(data.ticket, tokenEncryptionKey);
+  });
+
 export const startSpotifyLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .validator((input: unknown) => {
-    if (input && typeof input === "object" && "origin" in input && typeof (input as any).origin === "string") {
-      return { origin: (input as any).origin as string };
-    }
-    return {} as { origin?: string };
-  })
+  .validator(validateOriginInput)
   .handler(async ({ data, context }) => {
     const clientId = process.env["SPOTIFY_CLIENT_ID"];
     if (!clientId) throw new Error("Spotify is not configured. Missing SPOTIFY_CLIENT_ID.");
@@ -43,10 +76,7 @@ export const getSpotifyListeningRecommendations = createServerFn({ method: "GET"
   .handler(async ({ context }) => {
     const clientId = process.env["SPOTIFY_CLIENT_ID"];
     const clientSecret = process.env["SPOTIFY_CLIENT_SECRET"];
-    const tokenEncryptionKey =
-      process.env["SPOTIFY_TOKEN_ENCRYPTION_KEY"] ||
-      process.env["SUPABASE_SERVICE_ROLE_KEY"] ||
-      clientSecret;
+    const tokenEncryptionKey = getSpotifyEncryptionKey(clientSecret);
     if (!clientId || !clientSecret || !tokenEncryptionKey) {
       throw new Error("Spotify recommendations are not configured");
     }

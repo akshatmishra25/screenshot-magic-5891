@@ -109,30 +109,54 @@ export type Database = {
         }
         Relationships: []
       }
+      spotify_login_tickets: {
+        Row: {
+          created_at: string
+          encrypted_token_hash: string
+          expires_at: string
+          ticket_hash: string
+        }
+        Insert: {
+          created_at?: string
+          encrypted_token_hash: string
+          expires_at: string
+          ticket_hash: string
+        }
+        Update: {
+          created_at?: string
+          encrypted_token_hash?: string
+          expires_at?: string
+          ticket_hash?: string
+        }
+        Relationships: []
+      }
       spotify_oauth_states: {
         Row: {
           code_verifier: string
           created_at: string
           expires_at: string
+          flow_type: string
           redirect_uri: string
           state_hash: string
-          user_id: string
+          user_id: string | null
         }
         Insert: {
           code_verifier: string
           created_at?: string
           expires_at: string
+          flow_type?: string
           redirect_uri: string
           state_hash: string
-          user_id: string
+          user_id?: string | null
         }
         Update: {
           code_verifier?: string
           created_at?: string
           expires_at?: string
+          flow_type?: string
           redirect_uri?: string
           state_hash?: string
-          user_id?: string
+          user_id?: string | null
         }
         Relationships: []
       }

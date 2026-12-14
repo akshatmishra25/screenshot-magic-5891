@@ -1,9 +1,12 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Disc3 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { completeSpotifyLogin, startSpotifyLogin } from "@/lib/spotify-link.functions";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -24,11 +27,69 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [spotifyBusy, setSpotifyBusy] = useState(false);
   const [sent, setSent] = useState(false);
   const { session } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const beginLogin = useServerFn(startSpotifyLogin);
+  const finishLogin = useServerFn(completeSpotifyLogin);
 
-  useEffect(() => { if (session) navigate({ to: "/discover", replace: true }); }, [session, navigate]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const ticket = params.get("spotify_ticket");
+    const status = params.get("spotify");
+
+    if (ticket || status) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("spotify_ticket");
+      cleanUrl.searchParams.delete("spotify");
+      window.history.replaceState(window.history.state, "", cleanUrl);
+    }
+
+    if (status === "cancelled") toast.message("Spotify sign-in was cancelled");
+    if (status === "expired") toast.error("That Spotify sign-in attempt expired. Please try again.");
+    if (status === "error") toast.error("Could not sign in with Spotify. Please try again.");
+
+    if (!ticket) return;
+
+    setSpotifyBusy(true);
+    void (async () => {
+      try {
+        const { tokenHash } = await finishLogin({ data: { ticket } });
+        const { error } = await supabase.auth.verifyOtp({
+          token_hash: tokenHash,
+          type: "magiclink",
+        });
+        if (error) throw error;
+        await queryClient.invalidateQueries({ queryKey: ["spotify-connection"] });
+        await queryClient.invalidateQueries({ queryKey: ["spotify-recommendations"] });
+        toast.success("Signed in with Spotify");
+        navigate({ to: "/discover", replace: true });
+      } catch (err) {
+        console.error("Could not finish Spotify sign-in:", err);
+        toast.error(err instanceof Error ? err.message : "Could not sign in with Spotify. Please try again.");
+        setSpotifyBusy(false);
+      }
+    })();
+  }, [finishLogin, navigate, queryClient]);
+
+  useEffect(() => {
+    if (session && !spotifyBusy) navigate({ to: "/discover", replace: true });
+  }, [session, spotifyBusy, navigate]);
+
+  const handleSpotifyLogin = async () => {
+    setSpotifyBusy(true);
+    try {
+      const origin = typeof window !== "undefined" ? window.location.origin : undefined;
+      const { authorizationUrl } = await beginLogin({ data: { origin } });
+      window.location.assign(authorizationUrl);
+    } catch (err) {
+      console.error("Could not start Spotify sign-in:", err);
+      toast.error(err instanceof Error ? err.message : "Could not start Spotify sign-in. Please try again.");
+      setSpotifyBusy(false);
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,16 +126,17 @@ function AuthPage() {
           <>
             <button
               type="button"
-              onClick={() => toast("Spotify sign-in is coming soon")}
-              className="mb-4 w-full rounded-full bg-spotify py-3 text-sm font-bold text-primary-foreground transition hover:scale-[1.02]"
+              disabled={busy || spotifyBusy}
+              onClick={handleSpotifyLogin}
+              className="mb-4 w-full rounded-full bg-spotify py-3 text-sm font-bold text-primary-foreground transition hover:scale-[1.02] disabled:opacity-60 disabled:hover:scale-100"
             >
-              Continue with Spotify
+              {spotifyBusy ? "Connecting to Spotify…" : "Continue with Spotify"}
             </button>
             <div className="mb-4 flex items-center gap-3 text-xs text-muted-foreground"><span className="h-px flex-1 bg-border" />or<span className="h-px flex-1 bg-border" /></div>
             <form onSubmit={submit} className="space-y-3">
               <input className={input} type="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
               <input className={input} type="password" required minLength={6} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
-              <button disabled={busy} className="w-full rounded-full bg-foreground py-3 text-sm font-bold text-background transition hover:scale-[1.02] disabled:opacity-50">
+              <button disabled={busy || spotifyBusy} className="w-full rounded-full bg-foreground py-3 text-sm font-bold text-background transition hover:scale-[1.02] disabled:opacity-50">
                 {busy ? "…" : mode === "in" ? "Sign in" : "Create account"}
               </button>
             </form>

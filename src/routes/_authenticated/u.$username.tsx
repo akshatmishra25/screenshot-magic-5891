@@ -249,7 +249,7 @@ function SpotifyProfileBadge({
   connection,
   isLoading,
 }: {
-  connection?: { connected: boolean; displayName?: string | null };
+  connection: { connected: boolean; displayName?: string | null } | undefined;
   isLoading: boolean;
 }) {
   const queryClient = useQueryClient();

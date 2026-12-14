@@ -16,11 +16,21 @@ type SpotifyAlbumDto = {
   tracks: string[];
 };
 
+type OAuthFlowType = "link" | "login";
+
 type OAuthState = {
-  user_id: string;
+  user_id: string | null;
+  flow_type: string;
   code_verifier: string;
   redirect_uri: string;
   expires_at: string;
+};
+
+type SpotifyMeProfile = {
+  id?: unknown;
+  display_name?: unknown;
+  email?: unknown;
+  images?: Array<{ url?: unknown }>;
 };
 
 type SpotifyTokenResponse = {
@@ -67,18 +77,18 @@ async function encryptionKey(secret: string): Promise<CryptoKey> {
   return crypto.subtle.importKey("raw", digest, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
 }
 
-export async function encryptSpotifyTokens(tokens: SpotifyTokens, secret: string): Promise<string> {
+async function encryptSecretText(plaintext: string, secret: string): Promise<string> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await encryptionKey(secret);
   const encrypted = await crypto.subtle.encrypt(
     { name: "AES-GCM", iv },
     key,
-    new TextEncoder().encode(JSON.stringify(tokens)),
+    new TextEncoder().encode(plaintext),
   );
   return `v1.${base64Url(iv)}.${base64Url(new Uint8Array(encrypted))}`;
 }
 
-export async function decryptSpotifyTokens(value: string, secret: string): Promise<SpotifyTokens> {
+async function decryptSecretText(value: string, secret: string): Promise<string> {
   const [version, encodedIv, encodedCiphertext] = value.split(".");
   if (version !== "v1" || !encodedIv || !encodedCiphertext) throw new Error("Stored Spotify connection is invalid");
   const decrypted = await crypto.subtle.decrypt(
@@ -86,7 +96,15 @@ export async function decryptSpotifyTokens(value: string, secret: string): Promi
     await encryptionKey(secret),
     base64ToBytes(encodedCiphertext),
   );
-  const parsed: unknown = JSON.parse(new TextDecoder().decode(decrypted));
+  return new TextDecoder().decode(decrypted);
+}
+
+export async function encryptSpotifyTokens(tokens: SpotifyTokens, secret: string): Promise<string> {
+  return encryptSecretText(JSON.stringify(tokens), secret);
+}
+
+export async function decryptSpotifyTokens(value: string, secret: string): Promise<SpotifyTokens> {
+  const parsed: unknown = JSON.parse(await decryptSecretText(value, secret));
   if (
     parsed === null ||
     typeof parsed !== "object" ||
@@ -98,24 +116,25 @@ export async function decryptSpotifyTokens(value: string, secret: string): Promi
   return parsed as SpotifyTokens;
 }
 
-export async function beginSpotifyAuthorization(
-  userId: string,
-  origin: string,
-  clientId: string,
-): Promise<{ authorizationUrl: string }> {
-  const parsedOrigin = new URL(origin);
+const SPOTIFY_SCOPES = "user-read-email user-top-read user-read-recently-played user-library-read user-read-private";
+
+async function startSpotifyOAuth(input: {
+  userId: string | null;
+  flowType: OAuthFlowType;
+  origin: string;
+  clientId: string;
+}): Promise<{ authorizationUrl: string }> {
+  const parsedOrigin = new URL(input.origin);
   if (
     (parsedOrigin.protocol !== "https:" && parsedOrigin.hostname !== "localhost" && parsedOrigin.hostname !== "127.0.0.1") ||
     parsedOrigin.username ||
     parsedOrigin.password
   ) {
-    throw new Error("Spotify linking must start from this secure Lyniv page");
+    throw new Error("Spotify sign-in must start from this secure Lyniv page");
   }
 
-  const stateBytes = crypto.getRandomValues(new Uint8Array(32));
-  const verifierBytes = crypto.getRandomValues(new Uint8Array(32));
-  const state = base64Url(stateBytes);
-  const verifier = base64Url(verifierBytes);
+  const state = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const verifier = base64Url(crypto.getRandomValues(new Uint8Array(32)));
   const redirectUri = new URL("/api/public/spotify-callback", parsedOrigin).toString();
   const stateHash = await digestBase64Url(state);
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
@@ -124,43 +143,240 @@ export async function beginSpotifyAuthorization(
   await supabaseAdmin.from("spotify_oauth_states").delete().lt("expires_at", new Date().toISOString());
   const { error } = await supabaseAdmin.from("spotify_oauth_states").insert({
     state_hash: stateHash,
-    user_id: userId,
+    user_id: input.userId,
+    flow_type: input.flowType,
     code_verifier: verifier,
     redirect_uri: redirectUri,
     expires_at: expiresAt,
   });
   if (error) {
-    console.error("Could not start Spotify linking, database error:", error);
-    throw new Error(`Could not start Spotify linking: ${error.message}`);
+    console.error(`Could not start Spotify ${input.flowType}, database error:`, error);
+    throw new Error(`Could not start Spotify ${input.flowType}: ${error.message}`);
   }
 
   const challenge = await digestBase64Url(verifier);
   const url = new URL("https://accounts.spotify.com/authorize");
   url.search = new URLSearchParams({
     response_type: "code",
-    client_id: clientId,
+    client_id: input.clientId,
     redirect_uri: redirectUri,
-    scope: "user-top-read user-read-recently-played user-library-read user-read-private",
+    scope: SPOTIFY_SCOPES,
     state,
     code_challenge_method: "S256",
     code_challenge: challenge,
+    show_dialog: "false",
   }).toString();
 
   return { authorizationUrl: url.toString() };
 }
 
-function profileRedirect(redirectUri: string, username: string | null, status: string): string {
+export async function beginSpotifyAuthorization(
+  userId: string,
+  origin: string,
+  clientId: string,
+): Promise<{ authorizationUrl: string }> {
+  return startSpotifyOAuth({ userId, flowType: "link", origin, clientId });
+}
+
+export async function beginSpotifyLogin(
+  origin: string,
+  clientId: string,
+): Promise<{ authorizationUrl: string }> {
+  return startSpotifyOAuth({ userId: null, flowType: "login", origin, clientId });
+}
+
+function buildCallbackRedirect(redirectUri: string, pathname: string, params: Record<string, string>): string {
   const callback = new URL(redirectUri);
-  callback.pathname = username ? `/u/${encodeURIComponent(username)}` : "/discover";
-  callback.search = new URLSearchParams({ spotify: status }).toString();
+  callback.pathname = pathname;
+  callback.search = new URLSearchParams(params).toString();
   callback.hash = "";
   return callback.toString();
 }
 
-async function getProfileUsername(userId: string): Promise<string | null> {
+function oauthFailureRedirect(oauthState: OAuthState, username: string | null, status: string): string {
+  const pathname =
+    oauthState.flow_type === "login"
+      ? "/auth"
+      : username
+        ? `/u/${encodeURIComponent(username)}`
+        : "/discover";
+  return buildCallbackRedirect(oauthState.redirect_uri, pathname, { spotify: status });
+}
+
+async function getProfileUsername(userId: string | null): Promise<string | null> {
+  if (!userId) return null;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await supabaseAdmin.from("profiles").select("username").eq("id", userId).maybeSingle();
   return data?.username ?? null;
+}
+
+async function exchangeSpotifyCode(input: {
+  code: string;
+  redirectUri: string;
+  codeVerifier: string;
+  clientId: string;
+  clientSecret: string;
+}): Promise<SpotifyTokens> {
+  const tokenResponse = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: {
+      Authorization: `Basic ${btoa(`${input.clientId}:${input.clientSecret}`)}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({
+      grant_type: "authorization_code",
+      code: input.code,
+      redirect_uri: input.redirectUri,
+      code_verifier: input.codeVerifier,
+    }),
+  });
+  if (!tokenResponse.ok) {
+    const errBody = await tokenResponse.text();
+    throw new Error(`Spotify token exchange failed (${tokenResponse.status}): ${errBody}`);
+  }
+
+  const tokenPayload = (await tokenResponse.json()) as SpotifyTokenResponse;
+  if (
+    typeof tokenPayload.access_token !== "string" ||
+    typeof tokenPayload.refresh_token !== "string" ||
+    typeof tokenPayload.expires_in !== "number"
+  ) {
+    throw new Error("Spotify token response missing required tokens");
+  }
+
+  return {
+    accessToken: tokenPayload.access_token,
+    refreshToken: tokenPayload.refresh_token,
+    expiresIn: tokenPayload.expires_in,
+    tokenType: typeof tokenPayload.token_type === "string" ? tokenPayload.token_type : "Bearer",
+  };
+}
+
+async function fetchSpotifyProfile(accessToken: string): Promise<{
+  id: string;
+  displayName: string | null;
+  email: string | null;
+  avatarUrl: string | null;
+}> {
+  const meResponse = await fetch("https://api.spotify.com/v1/me", {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!meResponse.ok) {
+    const errBody = await meResponse.text();
+    throw new Error(`Spotify /v1/me failed (${meResponse.status}): ${errBody}`);
+  }
+  const profile = (await meResponse.json()) as SpotifyMeProfile;
+  if (typeof profile.id !== "string") {
+    throw new Error("Spotify profile missing id");
+  }
+  const firstImage = Array.isArray(profile.images) ? profile.images.find((img) => typeof img?.url === "string") : null;
+  return {
+    id: profile.id,
+    displayName: typeof profile.display_name === "string" && profile.display_name.trim() ? profile.display_name.trim() : null,
+    email: typeof profile.email === "string" && profile.email.trim() ? profile.email.trim().toLowerCase() : null,
+    avatarUrl: typeof firstImage?.url === "string" ? firstImage.url : null,
+  };
+}
+
+async function resolveSpotifyLoginUser(profile: {
+  id: string;
+  displayName: string | null;
+  email: string | null;
+  avatarUrl: string | null;
+}): Promise<{ userId: string; tokenHash: string }> {
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+  // 1. If this Spotify account is already linked to a Lyniv user, sign into that account.
+  const { data: existingConn } = await supabaseAdmin
+    .from("spotify_connections")
+    .select("user_id")
+    .eq("spotify_user_id", profile.id)
+    .order("updated_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (existingConn?.user_id) {
+    const { data: existingUserData } = await supabaseAdmin.auth.admin.getUserById(existingConn.user_id);
+    const existingEmail = existingUserData?.user?.email;
+    if (existingEmail) {
+      const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+        type: "magiclink",
+        email: existingEmail,
+      });
+      if (!linkError && linkData?.user?.id && linkData?.properties?.hashed_token) {
+        return { userId: linkData.user.id, tokenHash: linkData.properties.hashed_token };
+      }
+    }
+  }
+
+  // 2. Otherwise match existing account by email or create a new user (triggering profile creation).
+  const safeSpotifySlug = profile.id.toLowerCase().replace(/[^a-z0-9_-]/g, "") || "user";
+  const targetEmail = profile.email ?? `spotify_${safeSpotifySlug}@spotify-auth.lyniv.app`;
+
+  const { error: createError } = await supabaseAdmin.auth.admin.createUser({
+    email: targetEmail,
+    email_confirm: true,
+    user_metadata: {
+      ...(profile.displayName ? { full_name: profile.displayName } : {}),
+      ...(profile.avatarUrl ? { avatar_url: profile.avatarUrl } : {}),
+      spotify_user_id: profile.id,
+    },
+  });
+  if (createError) {
+    // Email already exists (normal case when matching an existing Lyniv user by email);
+    // generateLink below will verify and return the existing user if valid.
+    console.info("createUser during Spotify login skipped/errored:", createError.message);
+  }
+
+  const { data: linkData, error: linkError } = await supabaseAdmin.auth.admin.generateLink({
+    type: "magiclink",
+    email: targetEmail,
+  });
+  if (linkError || !linkData?.user?.id || !linkData?.properties?.hashed_token) {
+    throw new Error(`Could not issue login link for Spotify user: ${linkError?.message ?? "missing token"}`);
+  }
+
+  return { userId: linkData.user.id, tokenHash: linkData.properties.hashed_token };
+}
+
+async function createSpotifyLoginTicket(tokenHash: string, secret: string): Promise<string> {
+  const ticket = base64Url(crypto.getRandomValues(new Uint8Array(32)));
+  const ticketHash = await digestBase64Url(ticket);
+  const encryptedTokenHash = await encryptSecretText(tokenHash, secret);
+  const expiresAt = new Date(Date.now() + 2 * 60 * 1000).toISOString();
+
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  await supabaseAdmin.from("spotify_login_tickets").delete().lt("expires_at", new Date().toISOString());
+  const { error } = await supabaseAdmin.from("spotify_login_tickets").insert({
+    ticket_hash: ticketHash,
+    encrypted_token_hash: encryptedTokenHash,
+    expires_at: expiresAt,
+  });
+  if (error) {
+    throw new Error(`Could not create Spotify login ticket: ${error.message}`);
+  }
+  return ticket;
+}
+
+export async function consumeSpotifyLoginTicket(
+  ticket: string,
+  tokenEncryptionKey: string,
+): Promise<{ tokenHash: string }> {
+  const ticketHash = await digestBase64Url(ticket);
+  const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+  const { data, error } = await supabaseAdmin
+    .from("spotify_login_tickets")
+    .delete()
+    .eq("ticket_hash", ticketHash)
+    .select("encrypted_token_hash, expires_at")
+    .maybeSingle();
+
+  if (error || !data || new Date(data.expires_at).getTime() <= Date.now()) {
+    throw new Error("This Spotify sign-in attempt has expired. Please try again.");
+  }
+
+  const tokenHash = await decryptSecretText(data.encrypted_token_hash, tokenEncryptionKey);
+  return { tokenHash };
 }
 
 export async function completeSpotifyAuthorization(input: {
@@ -178,7 +394,7 @@ export async function completeSpotifyAuthorization(input: {
     .from("spotify_oauth_states")
     .delete()
     .eq("state_hash", stateHash)
-    .select("user_id, code_verifier, redirect_uri, expires_at")
+    .select("user_id, flow_type, code_verifier, redirect_uri, expires_at")
     .maybeSingle();
   if (error || !data) {
     if (error) console.error("Could not find or delete spotify_oauth_states:", error);
@@ -186,86 +402,61 @@ export async function completeSpotifyAuthorization(input: {
   }
 
   const oauthState = data as OAuthState;
-  if (new Date(oauthState.expires_at).getTime() <= Date.now()) {
-    const username = await getProfileUsername(oauthState.user_id);
-    return { redirectTo: profileRedirect(oauthState.redirect_uri, username, "expired") };
-  }
-
   const username = await getProfileUsername(oauthState.user_id);
+
+  if (new Date(oauthState.expires_at).getTime() <= Date.now()) {
+    return { redirectTo: oauthFailureRedirect(oauthState, username, "expired") };
+  }
   if (input.providerError || !input.code) {
     if (input.providerError) console.error("Spotify returned provider error:", input.providerError);
-    return { redirectTo: profileRedirect(oauthState.redirect_uri, username, "cancelled") };
+    return { redirectTo: oauthFailureRedirect(oauthState, username, "cancelled") };
   }
 
   try {
-    const tokenResponse = await fetch("https://accounts.spotify.com/api/token", {
-      method: "POST",
-      headers: {
-        Authorization: `Basic ${btoa(`${input.clientId}:${input.clientSecret}`)}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code: input.code,
-        redirect_uri: oauthState.redirect_uri,
-        code_verifier: oauthState.code_verifier,
-      }),
+    const tokens = await exchangeSpotifyCode({
+      code: input.code,
+      redirectUri: oauthState.redirect_uri,
+      codeVerifier: oauthState.code_verifier,
+      clientId: input.clientId,
+      clientSecret: input.clientSecret,
     });
-    if (!tokenResponse.ok) {
-      const errBody = await tokenResponse.text();
-      console.error("Spotify token exchange failed:", tokenResponse.status, errBody);
-      return { redirectTo: profileRedirect(oauthState.redirect_uri, username, "error") };
+    const spotifyProfile = await fetchSpotifyProfile(tokens.accessToken);
+
+    let targetUserId = oauthState.user_id;
+    let loginTicket: string | null = null;
+
+    if (oauthState.flow_type === "login") {
+      const resolved = await resolveSpotifyLoginUser(spotifyProfile);
+      targetUserId = resolved.userId;
+      loginTicket = await createSpotifyLoginTicket(resolved.tokenHash, input.tokenEncryptionKey);
+    } else if (!targetUserId) {
+      throw new Error("Spotify linking state missing user_id");
     }
 
-    const tokenPayload = (await tokenResponse.json()) as SpotifyTokenResponse;
-    if (
-      typeof tokenPayload.access_token !== "string" ||
-      typeof tokenPayload.refresh_token !== "string" ||
-      typeof tokenPayload.expires_in !== "number"
-    ) {
-      console.error("Spotify token response missing tokens:", tokenPayload);
-      return { redirectTo: profileRedirect(oauthState.redirect_uri, username, "error") };
-    }
-
-    const meResponse = await fetch("https://api.spotify.com/v1/me", {
-      headers: { Authorization: `Bearer ${tokenPayload.access_token}` },
-    });
-    if (!meResponse.ok) {
-      const errBody = await meResponse.text();
-      console.error("Spotify /v1/me failed:", meResponse.status, errBody);
-      return { redirectTo: profileRedirect(oauthState.redirect_uri, username, "error") };
-    }
-    const spotifyProfile = (await meResponse.json()) as { id?: unknown; display_name?: unknown };
-    if (typeof spotifyProfile.id !== "string") {
-      console.error("Spotify profile missing id:", spotifyProfile);
-      return { redirectTo: profileRedirect(oauthState.redirect_uri, username, "error") };
-    }
-
-    const tokens: SpotifyTokens = {
-      accessToken: tokenPayload.access_token,
-      refreshToken: tokenPayload.refresh_token,
-      expiresIn: tokenPayload.expires_in,
-      tokenType: typeof tokenPayload.token_type === "string" ? tokenPayload.token_type : "Bearer",
-    };
     const encryptedTokens = await encryptSpotifyTokens(tokens, input.tokenEncryptionKey);
     const expiresAt = new Date(Date.now() + tokens.expiresIn * 1000).toISOString();
     const { error: saveError } = await supabaseAdmin.from("spotify_connections").upsert({
-      user_id: oauthState.user_id,
+      user_id: targetUserId,
       spotify_user_id: spotifyProfile.id,
-      spotify_display_name: typeof spotifyProfile.display_name === "string" ? spotifyProfile.display_name : null,
+      spotify_display_name: spotifyProfile.displayName,
       encrypted_tokens: encryptedTokens,
       expires_at: expiresAt,
       updated_at: new Date().toISOString(),
     });
     if (saveError) {
       console.error("Failed to save spotify_connections:", saveError);
-      return { redirectTo: profileRedirect(oauthState.redirect_uri, username, "error") };
+      return { redirectTo: oauthFailureRedirect(oauthState, username, "error") };
     }
 
-    return { redirectTo: profileRedirect(oauthState.redirect_uri, username, "connected") };
+    if (oauthState.flow_type === "login" && loginTicket) {
+      return { redirectTo: buildCallbackRedirect(oauthState.redirect_uri, "/auth", { spotify_ticket: loginTicket }) };
+    }
+
+    const linkPathname = username ? `/u/${encodeURIComponent(username)}` : "/discover";
+    return { redirectTo: buildCallbackRedirect(oauthState.redirect_uri, linkPathname, { spotify: "connected" }) };
   } catch (err) {
     console.error("Spotify authorization unexpected error:", err);
-    return { redirectTo: profileRedirect(oauthState.redirect_uri, username, "error") };
+    return { redirectTo: oauthFailureRedirect(oauthState, username, "error") };
   }
 }
 
