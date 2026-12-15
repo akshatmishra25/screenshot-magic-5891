@@ -193,14 +193,32 @@ function buildCallbackRedirect(redirectUri: string, pathname: string, params: Re
   return callback.toString();
 }
 
-function oauthFailureRedirect(oauthState: OAuthState, username: string | null, status: string): string {
+class SpotifyAuthError extends Error {
+  readonly code: "not_allowed" | "error";
+  readonly reason: string;
+
+  constructor(code: "not_allowed" | "error", reason: string, logDetail?: string) {
+    super(logDetail ?? reason);
+    this.code = code;
+    this.reason = reason.slice(0, 200);
+  }
+}
+
+function oauthFailureRedirect(
+  oauthState: OAuthState,
+  username: string | null,
+  status: string,
+  reason?: string,
+): string {
   const pathname =
     oauthState.flow_type === "login"
       ? "/auth"
       : username
         ? `/u/${encodeURIComponent(username)}`
         : "/discover";
-  return buildCallbackRedirect(oauthState.redirect_uri, pathname, { spotify: status });
+  const params: Record<string, string> = { spotify: status };
+  if (reason) params["spotify_reason"] = reason.slice(0, 200);
+  return buildCallbackRedirect(oauthState.redirect_uri, pathname, params);
 }
 
 async function getProfileUsername(userId: string | null): Promise<string | null> {
@@ -232,7 +250,18 @@ async function exchangeSpotifyCode(input: {
   });
   if (!tokenResponse.ok) {
     const errBody = await tokenResponse.text();
-    throw new Error(`Spotify token exchange failed (${tokenResponse.status}): ${errBody}`);
+    let detail = "";
+    try {
+      const parsed = JSON.parse(errBody) as { error?: string; error_description?: string };
+      detail = parsed.error_description || parsed.error || "";
+    } catch {
+      detail = "";
+    }
+    throw new SpotifyAuthError(
+      "error",
+      `Spotify token exchange failed (${tokenResponse.status}${detail ? `: ${detail}` : ""})`,
+      `Spotify token exchange failed (${tokenResponse.status}): ${errBody}`,
+    );
   }
 
   const tokenPayload = (await tokenResponse.json()) as SpotifyTokenResponse;
@@ -241,7 +270,7 @@ async function exchangeSpotifyCode(input: {
     typeof tokenPayload.refresh_token !== "string" ||
     typeof tokenPayload.expires_in !== "number"
   ) {
-    throw new Error("Spotify token response missing required tokens");
+    throw new SpotifyAuthError("error", "Spotify token response missing required tokens");
   }
 
   return {
@@ -263,11 +292,22 @@ async function fetchSpotifyProfile(accessToken: string): Promise<{
   });
   if (!meResponse.ok) {
     const errBody = await meResponse.text();
-    throw new Error(`Spotify /v1/me failed (${meResponse.status}): ${errBody}`);
+    if (meResponse.status === 403) {
+      throw new SpotifyAuthError(
+        "not_allowed",
+        "Spotify returned 403: this Spotify email may not match User Management in Spotify Dashboard, or needs a fresh login.",
+        `Spotify /v1/me failed (403): ${errBody}`,
+      );
+    }
+    throw new SpotifyAuthError(
+      "error",
+      `Spotify profile check failed (HTTP ${meResponse.status})`,
+      `Spotify /v1/me failed (${meResponse.status}): ${errBody}`,
+    );
   }
   const profile = (await meResponse.json()) as SpotifyMeProfile;
   if (typeof profile.id !== "string") {
-    throw new Error("Spotify profile missing id");
+    throw new SpotifyAuthError("error", "Spotify profile missing id");
   }
   const firstImage = Array.isArray(profile.images) ? profile.images.find((img) => typeof img?.url === "string") : null;
   return {
@@ -407,8 +447,16 @@ export async function completeSpotifyAuthorization(input: {
   if (new Date(oauthState.expires_at).getTime() <= Date.now()) {
     return { redirectTo: oauthFailureRedirect(oauthState, username, "expired") };
   }
-  if (input.providerError || !input.code) {
-    if (input.providerError) console.error("Spotify returned provider error:", input.providerError);
+  if (input.providerError) {
+    console.error("Spotify returned provider error:", input.providerError);
+    if (input.providerError === "access_denied") {
+      return { redirectTo: oauthFailureRedirect(oauthState, username, "cancelled") };
+    }
+    return {
+      redirectTo: oauthFailureRedirect(oauthState, username, "error", `Spotify returned: ${input.providerError}`),
+    };
+  }
+  if (!input.code) {
     return { redirectTo: oauthFailureRedirect(oauthState, username, "cancelled") };
   }
 
@@ -430,7 +478,7 @@ export async function completeSpotifyAuthorization(input: {
       targetUserId = resolved.userId;
       loginTicket = await createSpotifyLoginTicket(resolved.tokenHash, input.tokenEncryptionKey);
     } else if (!targetUserId) {
-      throw new Error("Spotify linking state missing user_id");
+      throw new SpotifyAuthError("error", "Spotify linking state missing user_id");
     }
 
     const encryptedTokens = await encryptSpotifyTokens(tokens, input.tokenEncryptionKey);
@@ -445,7 +493,9 @@ export async function completeSpotifyAuthorization(input: {
     });
     if (saveError) {
       console.error("Failed to save spotify_connections:", saveError);
-      return { redirectTo: oauthFailureRedirect(oauthState, username, "error") };
+      return {
+        redirectTo: oauthFailureRedirect(oauthState, username, "error", `Database error: ${saveError.message}`),
+      };
     }
 
     if (oauthState.flow_type === "login" && loginTicket) {
@@ -456,7 +506,11 @@ export async function completeSpotifyAuthorization(input: {
     return { redirectTo: buildCallbackRedirect(oauthState.redirect_uri, linkPathname, { spotify: "connected" }) };
   } catch (err) {
     console.error("Spotify authorization unexpected error:", err);
-    return { redirectTo: oauthFailureRedirect(oauthState, username, "error") };
+    if (err instanceof SpotifyAuthError) {
+      return { redirectTo: oauthFailureRedirect(oauthState, username, err.code, err.reason) };
+    }
+    const reason = err instanceof Error ? err.message : "Unexpected authorization error";
+    return { redirectTo: oauthFailureRedirect(oauthState, username, "error", reason) };
   }
 }
 

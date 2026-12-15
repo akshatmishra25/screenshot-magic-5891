@@ -39,17 +39,21 @@ function AuthPage() {
     const params = new URLSearchParams(window.location.search);
     const ticket = params.get("spotify_ticket");
     const status = params.get("spotify");
+    const reason = params.get("spotify_reason");
 
-    if (ticket || status) {
+    if (ticket || status || reason) {
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete("spotify_ticket");
       cleanUrl.searchParams.delete("spotify");
+      cleanUrl.searchParams.delete("spotify_reason");
       window.history.replaceState(window.history.state, "", cleanUrl);
     }
 
     if (status === "cancelled") toast.message("Spotify sign-in was cancelled");
     if (status === "expired") toast.error("That Spotify sign-in attempt expired. Please try again.");
-    if (status === "error") toast.error("Could not sign in with Spotify. Please try again.");
+    if (status === "not_allowed" || status === "error") {
+      toast.error(reason || "Could not sign in with Spotify. Please try again.");
+    }
 
     if (!ticket) return;
 

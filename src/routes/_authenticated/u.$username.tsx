@@ -95,7 +95,9 @@ function ProfilePage() {
   const [shareData, setShareData] = useState<ShareCardData | null>(null);
 
   useEffect(() => {
-    const status = new URLSearchParams(window.location.search).get("spotify");
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get("spotify");
+    const reason = params.get("spotify_reason");
     if (status === "connected") {
       toast.success("Spotify account linked");
       queryClient.invalidateQueries({ queryKey: ["spotify-connection"] });
@@ -103,12 +105,13 @@ function ProfilePage() {
     }
     if (status === "cancelled") toast.message("Spotify linking was cancelled");
     if (status === "expired") toast.error("That Spotify link expired. Please try again.");
-    if (status === "error") {
-      toast.error("Spotify couldn't be linked. Please try again.");
+    if (status === "not_allowed" || status === "error") {
+      toast.error(reason || "Spotify couldn't be linked. Please try again.");
     }
-    if (status) {
+    if (status || reason) {
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete("spotify");
+      cleanUrl.searchParams.delete("spotify_reason");
       window.history.replaceState(window.history.state, "", cleanUrl);
     }
   }, [queryClient]);
