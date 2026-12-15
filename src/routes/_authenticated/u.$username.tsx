@@ -12,6 +12,7 @@ import { TIERS, type TierId } from "@/lib/tiers";
 import { AlbumCard } from "@/components/AlbumCard";
 import { ShareReviewDialog } from "@/components/ShareReviewDialog";
 import type { ShareCardData } from "@/lib/share-card";
+import { SPOTIFY_BUSINESS_TIER } from "@/lib/feature-flags";
 import { disconnectSpotifyLink, getSpotifyLinkStatus, startSpotifyLink } from "@/lib/spotify-link.functions";
 import { cn } from "@/lib/utils";
 
@@ -87,7 +88,7 @@ function ProfilePage() {
   const spotifyConnection = useQuery({
     queryKey: ["spotify-connection", session?.user.id],
     queryFn: () => getStatus(),
-    enabled: Boolean(session?.user.id && isMe),
+    enabled: SPOTIFY_BUSINESS_TIER && Boolean(session?.user.id && isMe),
   });
   const reviews = useQuery({ queryKey: ["reviews", "user", p?.id], enabled: !!p, queryFn: () => userReviews(p!.id) });
   const [tab, setTab] = useState<TierId>("holy_grail");
@@ -98,6 +99,13 @@ function ProfilePage() {
     const params = new URLSearchParams(window.location.search);
     const status = params.get("spotify");
     const reason = params.get("spotify_reason");
+    if (status || reason) {
+      const cleanUrl = new URL(window.location.href);
+      cleanUrl.searchParams.delete("spotify");
+      cleanUrl.searchParams.delete("spotify_reason");
+      window.history.replaceState(window.history.state, "", cleanUrl);
+    }
+    if (!SPOTIFY_BUSINESS_TIER) return;
     if (status === "connected") {
       toast.success("Spotify account linked");
       queryClient.invalidateQueries({ queryKey: ["spotify-connection"] });
@@ -107,12 +115,6 @@ function ProfilePage() {
     if (status === "expired") toast.error("That Spotify link expired. Please try again.");
     if (status === "not_allowed" || status === "error") {
       toast.error(reason || "Spotify couldn't be linked. Please try again.");
-    }
-    if (status || reason) {
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete("spotify");
-      cleanUrl.searchParams.delete("spotify_reason");
-      window.history.replaceState(window.history.state, "", cleanUrl);
     }
   }, [queryClient]);
 
@@ -139,7 +141,7 @@ function ProfilePage() {
             <p className="mt-1 text-sm text-muted-foreground">
               @{p.username} · <span className="font-bold text-foreground">{list.length}</span> albums logged
             </p>
-            {isMe && (
+            {SPOTIFY_BUSINESS_TIER && isMe && (
               <SpotifyProfileBadge
                 connection={spotifyConnection.data}
                 isLoading={spotifyConnection.isLoading}

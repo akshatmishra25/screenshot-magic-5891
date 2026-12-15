@@ -1,9 +1,10 @@
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Home, Search, User, LogOut, LogIn, Disc3 } from "lucide-react";
+import { Home, Search, User, LogOut, LogIn } from "lucide-react";
 import type { ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { cn } from "@/lib/utils";
 
 export function useMyProfile() {
   const { session } = useAuth();
@@ -18,10 +19,30 @@ export function useMyProfile() {
   });
 }
 
+export function LynivWordmark({ className }: { className?: string }) {
+  return (
+    <img
+      src="/lyniv-wordmark.png"
+      alt="Lyniv"
+      className={cn("h-9 w-auto select-none object-contain", className)}
+    />
+  );
+}
+
+export function LynivMark({ className }: { className?: string }) {
+  return (
+    <img
+      src="/favicon.png"
+      alt="Lyniv"
+      className={cn("h-11 w-11 select-none rounded-xl shadow-sm", className)}
+    />
+  );
+}
+
 export function Logo() {
   return (
-    <Link to="/discover" className="flex items-center gap-2 font-display text-2xl font-bold">
-      <Disc3 className="h-7 w-7 text-primary" /> Lyniv
+    <Link to="/discover" className="inline-flex items-center py-0.5 transition-opacity hover:opacity-90">
+      <LynivWordmark className="h-9" />
     </Link>
   );
 }

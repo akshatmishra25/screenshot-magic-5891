@@ -2,7 +2,6 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Disc3 } from "lucide-react";
 import { musicSource } from "@/lib/albums";
 import { albumReviews } from "@/lib/reviews";
 import { TIERS, type TierId } from "@/lib/tiers";
@@ -10,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { AlbumCover } from "@/components/AlbumCover";
 import { ReviewCard } from "@/components/ReviewCard";
-import { AppShell } from "@/components/AppShell";
+import { AppShell, LynivMark } from "@/components/AppShell";
 import { cn } from "@/lib/utils";
 import { ShareReviewDialog } from "@/components/ShareReviewDialog";
 import type { ShareCardData } from "@/lib/share-card";
@@ -119,7 +118,7 @@ function SignInModal({ onClose }: { onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 p-4 backdrop-blur-sm" onClick={onClose}>
       <div className="w-full max-w-sm rounded-2xl bg-card p-8 text-center shadow-card" onClick={(e) => e.stopPropagation()}>
-        <Disc3 className="mx-auto h-10 w-10 text-primary" />
+        <LynivMark className="mx-auto h-12 w-12" />
         <h2 className="mt-4 text-xl font-bold">Sign in to rate this album</h2>
         <p className="mt-2 text-sm text-muted-foreground">Create a free account to log your vibe and write reviews.</p>
         <Link to="/auth" className="mt-6 block rounded-full bg-primary py-3 text-sm font-bold text-primary-foreground transition hover:scale-[1.02]">

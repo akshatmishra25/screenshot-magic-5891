@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { getRequest } from "@tanstack/react-start/server";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { SPOTIFY_BUSINESS_TIER } from "@/lib/feature-flags";
 import { resolveRequestOrigin } from "@/lib/server-origin";
 import {
   beginSpotifyAuthorization,
@@ -11,6 +12,12 @@ import {
   getSpotifyConnectionStatus,
   getUnreviewedSpotifyAlbums,
 } from "@/lib/spotify-link.server";
+
+function requireSpotifyBusinessTier(): void {
+  if (!SPOTIFY_BUSINESS_TIER) {
+    throw new Error("Spotify personal features are currently disabled.");
+  }
+}
 
 function validateOriginInput(input: unknown): { origin?: string } {
   if (input && typeof input === "object" && "origin" in input && typeof (input as { origin?: unknown }).origin === "string") {
@@ -30,6 +37,7 @@ function getSpotifyEncryptionKey(clientSecret?: string): string | undefined {
 export const startSpotifyLogin = createServerFn({ method: "POST" })
   .validator(validateOriginInput)
   .handler(async ({ data }) => {
+    requireSpotifyBusinessTier();
     const clientId = process.env["SPOTIFY_CLIENT_ID"];
     if (!clientId) throw new Error("Spotify is not configured. Missing SPOTIFY_CLIENT_ID.");
     const request = getRequest();
@@ -40,6 +48,7 @@ export const startSpotifyLogin = createServerFn({ method: "POST" })
 export const completeSpotifyLogin = createServerFn({ method: "POST" })
   .validator((input: unknown) => z.object({ ticket: z.string().min(1) }).parse(input))
   .handler(async ({ data }) => {
+    requireSpotifyBusinessTier();
     const clientSecret = process.env["SPOTIFY_CLIENT_SECRET"];
     const tokenEncryptionKey = getSpotifyEncryptionKey(clientSecret);
     if (!tokenEncryptionKey) {
@@ -52,6 +61,7 @@ export const startSpotifyLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator(validateOriginInput)
   .handler(async ({ data, context }) => {
+    requireSpotifyBusinessTier();
     const clientId = process.env["SPOTIFY_CLIENT_ID"];
     if (!clientId) throw new Error("Spotify is not configured. Missing SPOTIFY_CLIENT_ID.");
     const request = getRequest();
@@ -61,11 +71,17 @@ export const startSpotifyLink = createServerFn({ method: "POST" })
 
 export const getSpotifyLinkStatus = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => getSpotifyConnectionStatus(context.userId));
+  .handler(async ({ context }) => {
+    if (!SPOTIFY_BUSINESS_TIER) {
+      return { connected: false, displayName: null, connectedAt: null };
+    }
+    return getSpotifyConnectionStatus(context.userId);
+  });
 
 export const disconnectSpotifyLink = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    requireSpotifyBusinessTier();
     await disconnectSpotifyAccount(context.userId);
     return { disconnected: true };
   });
@@ -74,6 +90,9 @@ export const getSpotifyListeningRecommendations = createServerFn({ method: "GET"
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) => z.object({ refresh: z.boolean().optional() }).parse(input ?? {}))
   .handler(async ({ context }) => {
+    if (!SPOTIFY_BUSINESS_TIER) {
+      return { connected: false, albums: [], totalFound: 0 };
+    }
     const clientId = process.env["SPOTIFY_CLIENT_ID"];
     const clientSecret = process.env["SPOTIFY_CLIENT_SECRET"];
     const tokenEncryptionKey = getSpotifyEncryptionKey(clientSecret);

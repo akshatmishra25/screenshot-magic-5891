@@ -110,3 +110,50 @@ export const musicSource: MusicSource = spotifyMusicSource;
 
 /** Synchronous lookup fallback for local static mock data. */
 export const getAlbumSync = (id: string) => ALBUMS.find((a) => a.id === id) ?? null;
+
+const ALL_TIME_TOP_QUERIES = [
+  { mockId: "to-pimp-a-butterfly", query: "To Pimp a Butterfly Kendrick Lamar" },
+  { mockId: "ok-computer", query: "OK Computer Radiohead" },
+  { mockId: "blonde", query: "Blonde Frank Ocean" },
+  { mockId: "rumours", query: "Rumours Fleetwood Mac" },
+  { mockId: "in-rainbows", query: "In Rainbows Radiohead" },
+  { mockId: "random-access-memories", query: "Random Access Memories Daft Punk" },
+  { mockId: "igor", query: "IGOR Tyler, The Creator" },
+  { mockId: "nevermind", query: "Nevermind Nirvana" },
+  { mockId: "currents", query: "Currents Tame Impala" },
+  { mockId: "sos", query: "SOS SZA" },
+];
+
+/** Resolves a list of album IDs against Spotify catalog (with local fallback). */
+export async function resolveAlbumsByIds(albumIds: string[]): Promise<Album[]> {
+  const settled = await Promise.all(
+    albumIds.map(async (id) => {
+      try {
+        const fetched = await musicSource.getAlbum(id);
+        if (fetched) return fetched;
+      } catch {
+        // Fallback to local snapshot below
+      }
+      return getAlbumSync(id);
+    }),
+  );
+  return settled.filter((album): album is Album => album !== null);
+}
+
+/** Fetches top albums of all time from Spotify's public catalog (with local fallback). */
+export async function fetchAllTimeTopAlbums(limit = 10): Promise<Album[]> {
+  const items = ALL_TIME_TOP_QUERIES.slice(0, limit);
+  const resolved = await Promise.all(
+    items.map(async (item) => {
+      try {
+        const results = await musicSource.search(item.query);
+        const match = results.find((r) => r.coverUrl) ?? results[0];
+        if (match) return match;
+      } catch {
+        // Fallback to local snapshot below
+      }
+      return getAlbumSync(item.mockId);
+    }),
+  );
+  return resolved.filter((album): album is Album => album !== null);
+}

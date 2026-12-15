@@ -1,10 +1,10 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Disc3 } from "lucide-react";
 import { TIERS } from "@/lib/tiers";
 import { musicSource, getAlbumSync } from "@/lib/albums";
 import { AlbumCover } from "@/components/AlbumCover";
+import { LynivWordmark } from "@/components/AppShell";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/")({
@@ -63,7 +63,7 @@ function Landing() {
   return (
     <div className="bg-hero min-h-screen">
       <header className="flex items-center justify-between px-6 py-5 md:px-12">
-        <span className="flex items-center gap-2 font-display text-2xl font-bold"><Disc3 className="h-7 w-7 text-primary" />Lyniv</span>
+        <LynivWordmark className="h-9 md:h-10" />
         <Link to="/auth" className="rounded-full bg-foreground px-5 py-2 text-sm font-bold text-background">Sign in</Link>
       </header>
       <section className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-12 md:grid-cols-2 md:px-12 md:py-20">

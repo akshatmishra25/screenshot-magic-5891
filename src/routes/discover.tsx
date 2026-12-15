@@ -2,9 +2,10 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
-import { musicSource } from "@/lib/albums";
-import { recentReviews } from "@/lib/reviews";
+import { fetchAllTimeTopAlbums, musicSource, resolveAlbumsByIds } from "@/lib/albums";
+import { recentReviews, topCommunityAlbumIds } from "@/lib/reviews";
 import { useAuth } from "@/lib/auth";
+import { SPOTIFY_BUSINESS_TIER } from "@/lib/feature-flags";
 import { AlbumCard } from "@/components/AlbumCard";
 import { ReviewCard } from "@/components/ReviewCard";
 import { SearchBar } from "@/components/SearchBar";
@@ -36,9 +37,27 @@ function Discover() {
   const recommendations = useQuery({
     queryKey: ["spotify-recommendations", userId],
     queryFn: () => fetchRecommendations({ data: {} }),
-    enabled: Boolean(userId) && !authLoading,
+    enabled: SPOTIFY_BUSINESS_TIER && Boolean(userId) && !authLoading,
     staleTime: 1000 * 30,
     retry: 1,
+  });
+  const topAlbumsFeed = useQuery({
+    queryKey: ["discover-top-albums"],
+    queryFn: async () => {
+      try {
+        const ids = await topCommunityAlbumIds(10);
+        if (ids.length > 0) {
+          const albums = await resolveAlbumsByIds(ids);
+          if (albums.length > 0) return { source: "community" as const, albums };
+        }
+      } catch {
+        // Fall back to all-time Spotify catalog picks if community query fails
+      }
+      const albums = await fetchAllTimeTopAlbums(10);
+      return { source: "all_time" as const, albums };
+    },
+    enabled: !SPOTIFY_BUSINESS_TIER,
+    staleTime: 1000 * 60 * 10,
   });
   const reviews = useQuery({
     queryKey: ["reviews", "recent", userId ?? "guest"],
@@ -69,12 +88,12 @@ function Discover() {
                 <div key={r.id} className="w-80 shrink-0"><ReviewCard review={r} /></div>
               ))
             ) : (
-              <p className="text-sm text-muted-foreground">{reviews.isLoading ? "Loading…" : "No reviews yet — rate an album to start the feed."}</p>
+              <p className="px-4 text-sm text-muted-foreground md:px-10">{reviews.isLoading ? "Loading…" : "No reviews yet — rate an album to start the feed."}</p>
             )}
           </div>
         </section>
 
-        {userId && (
+        {SPOTIFY_BUSINESS_TIER && userId && (
           <section className="mt-10" aria-labelledby="spotify-rotation-heading">
             <div className="mb-3 flex flex-wrap items-end justify-between gap-3 px-4 md:px-10">
               <div>
@@ -133,6 +152,30 @@ function Discover() {
                   ? "No recent listening found on your Spotify account yet. Play a song or album on Spotify, then click Refresh!"
                   : "You’ve reviewed everything in this listening mix."}
               </p>
+            )}
+          </section>
+        )}
+
+        {!SPOTIFY_BUSINESS_TIER && (
+          <section className="mt-10" aria-labelledby="top-albums-heading">
+            <div className="mb-3 px-4 md:px-10">
+              <h2 id="top-albums-heading" className="text-xl font-bold">
+                {topAlbumsFeed.data?.source === "community" ? "Top albums on Lyniv" : "Top albums of all time"}
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                {topAlbumsFeed.data?.source === "community"
+                  ? "Highest-vibing albums logged across the Lyniv community."
+                  : "Essential all-time records from the Spotify catalog."}
+              </p>
+            </div>
+            {topAlbumsFeed.isLoading ? (
+              <p className="px-4 text-sm text-muted-foreground md:px-10">Loading top albums…</p>
+            ) : (
+              <div className="scrollbar-none flex gap-3 overflow-x-auto px-4 pb-2 md:px-10">
+                {topAlbumsFeed.data?.albums.map((album) => (
+                  <div key={album.id} className="w-40 shrink-0 md:w-48"><AlbumCard album={album} /></div>
+                ))}
+              </div>
             )}
           </section>
         )}
