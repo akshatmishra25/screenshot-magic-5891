@@ -55,13 +55,14 @@ function OAuthProviderIcon({ id }: { id: OAuthProviderId }) {
 }
 
 function AuthPage() {
-  const [mode, setMode] = useState<"in" | "up">("in");
+  const [mode, setMode] = useState<"in" | "up" | "forgot" | "reset">("in");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [oauthBusy, setOauthBusy] = useState<OAuthProviderId | null>(null);
-  const [sent, setSent] = useState(false);
-  const { session } = useAuth();
+  const [sent, setSent] = useState<"signup" | "reset" | null>(null);
+  const { session, loading: authLoading, passwordRecovery, clearPasswordRecovery } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const beginSpotifyLogin = useServerFn(startSpotifyLogin);
@@ -72,11 +73,17 @@ function AuthPage() {
     const params = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
     const oauthError = params.get("error_description") || hashParams.get("error_description") || params.get("error");
+    const urlMode = params.get("mode");
+    const isRecoveryHash = hashParams.get("type") === "recovery";
     const ticket = params.get("spotify_ticket");
     const status = params.get("spotify");
     const reason = params.get("spotify_reason");
 
-    if (ticket || status || reason || oauthError) {
+    if (urlMode === "reset" || isRecoveryHash) {
+      setMode("reset");
+    }
+
+    if (ticket || status || reason || oauthError || urlMode) {
       const cleanUrl = new URL(window.location.href);
       cleanUrl.searchParams.delete("spotify_ticket");
       cleanUrl.searchParams.delete("spotify");
@@ -84,6 +91,7 @@ function AuthPage() {
       cleanUrl.searchParams.delete("error");
       cleanUrl.searchParams.delete("error_description");
       cleanUrl.searchParams.delete("error_code");
+      cleanUrl.searchParams.delete("mode");
       if (hashParams.has("error") || hashParams.has("error_description")) {
         cleanUrl.hash = "";
       }
@@ -126,8 +134,16 @@ function AuthPage() {
   }, [finishSpotifyLogin, navigate, queryClient]);
 
   useEffect(() => {
-    if (session && !oauthBusy) navigate({ to: "/discover", replace: true });
-  }, [session, oauthBusy, navigate]);
+    if (passwordRecovery) {
+      setMode("reset");
+    }
+  }, [passwordRecovery]);
+
+  useEffect(() => {
+    if (session && !oauthBusy && !passwordRecovery && mode !== "reset") {
+      navigate({ to: "/discover", replace: true });
+    }
+  }, [session, oauthBusy, passwordRecovery, mode, navigate]);
 
   const handleOAuthLogin = async (provider: OAuthProviderConfig) => {
     setOauthBusy(provider.id);
@@ -151,7 +167,24 @@ function AuthPage() {
       if (mode === "up") {
         const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin } });
         if (error) throw error;
-        if (!data.session) setSent(true);
+        if (!data.session) setSent("signup");
+      } else if (mode === "forgot") {
+        const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo: `${window.location.origin}/auth?mode=reset`,
+        });
+        if (error) throw error;
+        setSent("reset");
+      } else if (mode === "reset") {
+        if (password !== confirmPassword) {
+          throw new Error("Passwords do not match.");
+        }
+        const { error } = await supabase.auth.updateUser({ password });
+        if (error) throw error;
+        clearPasswordRecovery();
+        setPassword("");
+        setConfirmPassword("");
+        toast.success("Password updated");
+        navigate({ to: "/discover", replace: true });
       } else {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
@@ -163,6 +196,33 @@ function AuthPage() {
     }
   };
 
+  const backToSignIn = async () => {
+    if (mode === "reset" && session) {
+      await supabase.auth.signOut();
+    }
+    clearPasswordRecovery();
+    setSent(null);
+    setPassword("");
+    setConfirmPassword("");
+    setMode("in");
+  };
+
+  const heading =
+    mode === "in"
+      ? "Welcome back"
+      : mode === "up"
+        ? "Join Lyniv"
+        : mode === "forgot"
+          ? "Reset password"
+          : "Set new password";
+
+  const subheading =
+    mode === "forgot"
+      ? "Enter your email and we'll send a reset link."
+      : mode === "reset"
+        ? "Choose a new password for your Lyniv account."
+        : "Rate albums by vibe, not stars.";
+
   const input = "w-full rounded-md border bg-elevated px-4 py-3 text-sm outline-none ring-primary focus:ring-2";
 
   return (
@@ -170,11 +230,110 @@ function AuthPage() {
       <div className="w-full max-w-sm rounded-2xl bg-card p-8 shadow-card">
         <div className="mb-6 flex flex-col items-center gap-2 text-center">
           <LynivWordmark className="h-11" />
-          <h1 className="text-2xl font-bold">{mode === "in" ? "Welcome back" : "Join Lyniv"}</h1>
-          <p className="text-sm text-muted-foreground">Rate albums by vibe, not stars.</p>
+          <h1 className="text-2xl font-bold">{heading}</h1>
+          <p className="text-sm text-muted-foreground">{subheading}</p>
         </div>
         {sent ? (
-          <p className="text-center text-sm">Check <span className="font-bold">{email}</span> for a confirmation link, then come back to sign in.</p>
+          <div className="space-y-4 text-center text-sm">
+            <p>
+              {sent === "reset" ? (
+                <>
+                  Check <span className="font-bold">{email}</span> for a password reset link, then follow it to set a new password.
+                </>
+              ) : (
+                <>
+                  Check <span className="font-bold">{email}</span> for a confirmation link, then come back to sign in.
+                </>
+              )}
+            </p>
+            <button
+              type="button"
+              onClick={backToSignIn}
+              className="font-bold text-primary hover:underline"
+            >
+              Back to sign in
+            </button>
+          </div>
+        ) : mode === "forgot" ? (
+          <>
+            <form onSubmit={submit} className="space-y-3">
+              <input
+                className={input}
+                type="email"
+                required
+                placeholder="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <button
+                disabled={busy}
+                className="w-full rounded-full bg-foreground py-3 text-sm font-bold text-background transition hover:scale-[1.02] disabled:opacity-50"
+              >
+                {busy ? "Sending…" : "Send reset link"}
+              </button>
+            </form>
+            <p className="mt-5 text-center text-sm text-muted-foreground">
+              Remembered it?{" "}
+              <button type="button" onClick={backToSignIn} className="font-bold text-foreground hover:underline">
+                Back to sign in
+              </button>
+            </p>
+          </>
+        ) : mode === "reset" ? (
+          authLoading ? (
+            <p className="text-center text-sm text-muted-foreground">Verifying reset link…</p>
+          ) : !session ? (
+            <div className="space-y-4 text-center text-sm">
+              <p className="text-muted-foreground">This password reset link is invalid or has expired.</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setSent(null);
+                  setMode("forgot");
+                }}
+                className="w-full rounded-full bg-foreground py-3 text-sm font-bold text-background transition hover:scale-[1.02]"
+              >
+                Request a new link
+              </button>
+              <button type="button" onClick={backToSignIn} className="font-bold text-foreground hover:underline">
+                Back to sign in
+              </button>
+            </div>
+          ) : (
+            <>
+              <form onSubmit={submit} className="space-y-3">
+                <input
+                  className={input}
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="New password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                />
+                <input
+                  className={input}
+                  type="password"
+                  required
+                  minLength={6}
+                  placeholder="Confirm new password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                />
+                <button
+                  disabled={busy}
+                  className="w-full rounded-full bg-primary py-3 text-sm font-bold text-primary-foreground transition hover:scale-[1.02] disabled:opacity-50"
+                >
+                  {busy ? "Updating…" : "Update password"}
+                </button>
+              </form>
+              <p className="mt-5 text-center text-sm text-muted-foreground">
+                <button type="button" onClick={backToSignIn} className="font-bold text-foreground hover:underline">
+                  Cancel and sign in
+                </button>
+              </p>
+            </>
+          )
         ) : (
           <>
             {oauthProviders.length > 0 && (
@@ -201,13 +360,28 @@ function AuthPage() {
             <form onSubmit={submit} className="space-y-3">
               <input className={input} type="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
               <input className={input} type="password" required minLength={6} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              {mode === "in" && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSent(null);
+                      setPassword("");
+                      setMode("forgot");
+                    }}
+                    className="text-xs font-semibold text-muted-foreground hover:text-foreground hover:underline"
+                  >
+                    Forgot password?
+                  </button>
+                </div>
+              )}
               <button disabled={busy || oauthBusy !== null} className="w-full rounded-full bg-foreground py-3 text-sm font-bold text-background transition hover:scale-[1.02] disabled:opacity-50">
                 {busy ? "…" : mode === "in" ? "Sign in" : "Create account"}
               </button>
             </form>
             <p className="mt-5 text-center text-sm text-muted-foreground">
               {mode === "in" ? "New here?" : "Already have an account?"}{" "}
-              <button onClick={() => setMode(mode === "in" ? "up" : "in")} className="font-bold text-foreground hover:underline">
+              <button type="button" onClick={() => setMode(mode === "in" ? "up" : "in")} className="font-bold text-foreground hover:underline">
                 {mode === "in" ? "Sign up" : "Sign in"}
               </button>
             </p>
