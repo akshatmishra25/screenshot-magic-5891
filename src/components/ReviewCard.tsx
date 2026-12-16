@@ -78,9 +78,17 @@ export function ReviewCard({ review, showAlbum = true, onShare }: { review: Revi
   const name = review.profiles?.display_name || review.profiles?.username || "Listener";
   const albumLabel = album ? `${album.title} · ${album.artist}` : undefined;
 
+  const handleCardClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest("a, button")) return;
+    setCommentsOpen(true);
+  };
+
   return (
     <>
-      <div className="flex w-full gap-3 rounded-lg bg-card p-3">
+      <div
+        onClick={handleCardClick}
+        className="flex w-full cursor-pointer gap-3 rounded-lg bg-card p-3 transition-colors hover:bg-card/85 hover:ring-1 hover:ring-border/70"
+      >
         {showAlbum && (
           <div className="w-16 shrink-0">
             {isLoading ? (
@@ -172,7 +180,11 @@ export function ReviewCard({ review, showAlbum = true, onShare }: { review: Revi
 
       <ReviewCommentsDialog
         review={review}
+        album={album}
         albumLabel={albumLabel}
+        liked={liked}
+        likeCount={likeCount}
+        onToggleLike={handleLikeClick}
         open={commentsOpen}
         onOpenChange={setCommentsOpen}
       />

@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
-import { CornerDownRight, MessageCircle, Send, Trash2, X } from "lucide-react";
+import { CornerDownRight, Heart, MessageCircle, Send, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -11,6 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import type { Album } from "@/lib/albums";
 import { useAuth } from "@/lib/auth";
 import {
   buildCommentTree,
@@ -21,6 +22,7 @@ import {
   type ReviewRow,
 } from "@/lib/reviews";
 import { cn } from "@/lib/utils";
+import { AlbumCover } from "./AlbumCover";
 import { TierBadge } from "./TierBadge";
 
 type ReplyTarget = {
@@ -123,12 +125,20 @@ function CommentThreadItem({
 
 export function ReviewCommentsDialog({
   review,
+  album,
   albumLabel,
+  liked = review.likedByMe,
+  likeCount = review.likeCount,
+  onToggleLike,
   open,
   onOpenChange,
 }: {
   review: ReviewRow;
+  album?: Album | null | undefined;
   albumLabel?: string | undefined;
+  liked?: boolean;
+  likeCount?: number;
+  onToggleLike?: (() => void) | undefined;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -208,23 +218,64 @@ export function ReviewCommentsDialog({
         </DialogHeader>
 
         <div className="border-b border-border/70 bg-elevated/40 px-5 py-3.5">
-          <div className="flex flex-wrap items-center gap-2">
-            {review.profiles ? (
+          <div className="flex gap-3">
+            {album && (
               <Link
-                to="/u/$username"
-                params={{ username: review.profiles.username }}
-                className="text-sm font-bold hover:underline"
+                to="/album/$id"
+                params={{ id: album.id }}
+                onClick={() => onOpenChange(false)}
+                className="w-14 shrink-0 transition-opacity hover:opacity-90"
               >
-                {reviewerName}
+                <AlbumCover album={album} />
               </Link>
-            ) : (
-              <span className="text-sm font-bold">{reviewerName}</span>
             )}
-            <TierBadge tier={review.tier} />
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                {review.profiles ? (
+                  <Link
+                    to="/u/$username"
+                    params={{ username: review.profiles.username }}
+                    onClick={() => onOpenChange(false)}
+                    className="text-sm font-bold hover:underline"
+                  >
+                    {reviewerName}
+                  </Link>
+                ) : (
+                  <span className="text-sm font-bold">{reviewerName}</span>
+                )}
+                <TierBadge tier={review.tier} />
+              </div>
+              {album && (
+                <Link
+                  to="/album/$id"
+                  params={{ id: album.id }}
+                  onClick={() => onOpenChange(false)}
+                  className="mt-0.5 block truncate text-xs text-muted-foreground hover:text-foreground hover:underline"
+                >
+                  {album.title} · {album.artist}
+                </Link>
+              )}
+              {review.body && (
+                <p className="mt-1.5 whitespace-pre-wrap text-sm text-foreground/90">“{review.body}”</p>
+              )}
+              {onToggleLike && (
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    onClick={onToggleLike}
+                    aria-pressed={liked}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold transition-colors hover:bg-elevated",
+                      liked ? "text-rose-400" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <Heart className={cn("h-3.5 w-3.5", liked && "fill-current")} />
+                    <span>{likeCount}</span>
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
-          {review.body && (
-            <p className="mt-1.5 text-sm text-foreground/90">“{review.body}”</p>
-          )}
         </div>
 
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
