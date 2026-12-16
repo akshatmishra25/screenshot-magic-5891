@@ -111,17 +111,17 @@ export function ShareReviewDialog({ open, onOpenChange, data }: Props) {
 
         <div className="flex justify-center">
           {rendering ? (
-            <div className="flex aspect-square w-72 items-center justify-center rounded-xl bg-elevated">
+            <div className="flex aspect-square w-80 max-w-full items-center justify-center rounded-xl bg-elevated">
               <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
             </div>
-            ) : previewUrl ? (
+          ) : previewUrl ? (
             <img
               src={previewUrl}
               alt="Share card preview of your review"
-              className="w-72 rounded-xl shadow-card"
+              className="w-80 max-w-full rounded-xl shadow-card"
             />
           ) : (
-            <div className="flex aspect-square w-72 items-center justify-center rounded-xl bg-elevated text-sm text-muted-foreground">
+            <div className="flex aspect-square w-80 max-w-full items-center justify-center rounded-xl bg-elevated text-sm text-muted-foreground">
               Preview unavailable — you can still download the image.
             </div>
           )}

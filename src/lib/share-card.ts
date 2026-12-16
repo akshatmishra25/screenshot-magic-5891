@@ -72,9 +72,79 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number,
   return lines;
 }
 
-function drawCenteredLines(ctx: CanvasRenderingContext2D, lines: string[], centerX: number, startY: number, lineHeight: number) {
+function drawCover(
+  ctx: CanvasRenderingContext2D,
+  coverImg: HTMLImageElement | null,
+  x: number,
+  y: number,
+  size: number,
+  radius: number,
+  hues: [number, number],
+) {
+  ctx.save();
+  ctx.shadowColor = "rgba(0, 0, 0, 0.5)";
+  ctx.shadowBlur = 40;
+  ctx.shadowOffsetY = 18;
+  roundRectPath(ctx, x, y, size, size, radius);
+  ctx.fillStyle = "#18181b";
+  ctx.fill();
+  ctx.restore();
+
+  ctx.save();
+  roundRectPath(ctx, x, y, size, size, radius);
+  ctx.clip();
+  if (coverImg) {
+    const scale = Math.max(size / coverImg.naturalWidth, size / coverImg.naturalHeight);
+    const w = coverImg.naturalWidth * scale;
+    const h = coverImg.naturalHeight * scale;
+    ctx.drawImage(coverImg, x + (size - w) / 2, y + (size - h) / 2, w, h);
+  } else {
+    const ph = ctx.createLinearGradient(x, y, x + size, y + size);
+    ph.addColorStop(0, `oklch(0.55 0.18 ${hues[0]})`);
+    ph.addColorStop(1, `oklch(0.25 0.12 ${hues[1]})`);
+    ctx.fillStyle = ph;
+    ctx.fillRect(x, y, size, size);
+  }
+  ctx.restore();
+
+  ctx.save();
+  roundRectPath(ctx, x, y, size, size, radius);
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawTierPill(
+  ctx: CanvasRenderingContext2D,
+  label: string,
+  accent: string,
+  x: number,
+  y: number,
+  align: "left" | "center",
+): number {
+  ctx.font = "800 24px Manrope, sans-serif";
+  const chipW = Math.max(ctx.measureText(label).width * 1.06, 150) + 56;
+  const chipH = 46;
+  const boxX = align === "center" ? x - chipW / 2 : x;
+
+  ctx.save();
+  roundRectPath(ctx, boxX, y, chipW, chipH, chipH / 2);
+  ctx.fillStyle = accent;
+  ctx.globalAlpha = 0.16;
+  ctx.fill();
+  ctx.globalAlpha = 0.4;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  ctx.restore();
+
+  ctx.fillStyle = accent;
   ctx.textAlign = "center";
-  lines.forEach((l, i) => ctx.fillText(l, centerX, startY + i * lineHeight));
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, boxX + chipW / 2, y + chipH / 2 + 1);
+  ctx.textBaseline = "alphabetic";
+  return chipH;
 }
 
 /** Renders the 1080x1080 share card. Returns null if the card cannot be drawn. */
@@ -95,111 +165,181 @@ export async function renderShareCard(data: ShareCardData): Promise<HTMLCanvasEl
   const accent = tierColor(data.tier);
   const tier = tierById(data.tier);
 
-  // Background: dark base with a soft wash derived from the album hues
+  // Ambient backdrop derived from album hues
   const bg = ctx.createLinearGradient(0, 0, W, H);
-  bg.addColorStop(0, `oklch(0.22 0.06 ${hueA})`);
-  bg.addColorStop(1, `oklch(0.14 0.04 ${hueB})`);
+  bg.addColorStop(0, `oklch(0.24 0.08 ${hueA})`);
+  bg.addColorStop(0.55, `oklch(0.14 0.04 ${hueB})`);
+  bg.addColorStop(1, "oklch(0.11 0.02 250)");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  const glow = ctx.createRadialGradient(W / 2, 140, 0, W / 2, 140, 700);
-  glow.addColorStop(0, `oklch(0.7 0.15 ${hueA} / 0.35)`);
+  const glow = ctx.createRadialGradient(260, 260, 0, 260, 260, 680);
+  glow.addColorStop(0, `oklch(0.68 0.18 ${hueA} / 0.30)`);
   glow.addColorStop(1, "transparent");
   ctx.fillStyle = glow;
   ctx.fillRect(0, 0, W, H);
 
-  // Album cover (falls back to a gradient placeholder if the artwork can't load)
-  const coverSize = 520;
-  const coverX = (W - coverSize) / 2;
-  const coverY = 110;
-  const coverImg = data.album.coverUrl ? await loadImage(data.album.coverUrl) : null;
-  if (coverImg) {
-    ctx.save();
-    roundRectPath(ctx, coverX, coverY, coverSize, coverSize, 40);
-    ctx.clip();
-    const scale = Math.max(coverSize / coverImg.naturalWidth, coverSize / coverImg.naturalHeight);
-    const w = coverImg.naturalWidth * scale;
-    const h = coverImg.naturalHeight * scale;
-    ctx.drawImage(coverImg, coverX + (coverSize - w) / 2, coverY + (coverSize - h) / 2, w, h);
-    ctx.restore();
-  } else {
-    const ph = ctx.createLinearGradient(coverX, coverY, coverX + coverSize, coverY + coverSize);
-    ph.addColorStop(0, `oklch(0.55 0.18 ${hueA})`);
-    ph.addColorStop(1, `oklch(0.25 0.12 ${hueB})`);
-    ctx.fillStyle = ph;
-    ctx.save();
-    roundRectPath(ctx, coverX, coverY, coverSize, coverSize, 40);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  let y = coverY + coverSize + 78;
-
-  // Tier chip
-  ctx.font = "800 30px Manrope, sans-serif";
-  const chipLabel = `${tier.emoji}  ${tier.name.toUpperCase()}`;
-  // Emoji and bold fallback fonts render wider than measureText reports, so pad generously
-  const chipW = Math.max(ctx.measureText(chipLabel).width * 1.08, 200) + 96;
-  const chipH = 58;
-  ctx.fillStyle = accent;
+  // Outer glass card surface for clean framing and generous margins
+  const cardPad = 60;
+  const cardW = W - cardPad * 2;
+  const cardH = H - cardPad * 2;
   ctx.save();
-  roundRectPath(ctx, (W - chipW) / 2, y - 40, chipW, chipH, chipH / 2);
-  ctx.globalAlpha = 0.18;
+  roundRectPath(ctx, cardPad, cardPad, cardW, cardH, 44);
+  ctx.fillStyle = "rgba(18, 18, 20, 0.78)";
   ctx.fill();
-  ctx.restore();
-  ctx.fillStyle = accent;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(chipLabel, W / 2, y - 40 + chipH / 2 + 1);
-  ctx.textBaseline = "alphabetic";
-
-  y += 66;
-
-  // Album title + artist
-  ctx.fillStyle = "#f5f5f5";
-  ctx.font = "800 62px Manrope, sans-serif";
-  drawCenteredLines(ctx, wrapText(ctx, data.album.title, W - 160, 1), W / 2, y, 68);
-  y += 58;
-  ctx.fillStyle = "rgba(245,245,245,0.6)";
-  ctx.font = "500 36px Manrope, sans-serif";
-  ctx.fillText(`${data.album.artist} · ${data.album.year}`, W / 2, y);
-
-  y += 66;
-
-  // Review quote
-  if (data.body) {
-    ctx.fillStyle = "rgba(245,245,245,0.85)";
-    ctx.font = "italic 500 40px Manrope, sans-serif";
-    const quoteLines = wrapText(ctx, `“${data.body}”`, W - 220, 2);
-    drawCenteredLines(ctx, quoteLines, W / 2, y, 52);
-    y += quoteLines.length * 52 + 72;
-  }
-
-  // Footer: reviewer + branding
-  const footY = H - 96;
-  ctx.strokeStyle = "rgba(255,255,255,0.12)";
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
   ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(96, footY - 58);
-  ctx.lineTo(W - 96, footY - 58);
   ctx.stroke();
+  ctx.restore();
 
+  const innerX = cardPad + 56;
+  const innerRight = W - cardPad - 56;
+  const innerW = innerRight - innerX;
+
+  const [coverImg, avatarImg, wordmarkImg] = await Promise.all([
+    data.album.coverUrl ? loadImage(data.album.coverUrl) : Promise.resolve(null),
+    data.profile.avatar_url ? loadImage(data.profile.avatar_url) : Promise.resolve(null),
+    loadImage("/lyniv-wordmark.png"),
+  ]);
+
+  // Top header: Reviewer info on left, Lyniv wordmark on right
+  const headerY = cardPad + 52;
+  const avatarSize = 52;
   const name = data.profile.display_name || data.profile.username;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(innerX + avatarSize / 2, headerY + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.clip();
+  if (avatarImg) {
+    const scale = Math.max(avatarSize / avatarImg.naturalWidth, avatarSize / avatarImg.naturalHeight);
+    const w = avatarImg.naturalWidth * scale;
+    const h = avatarImg.naturalHeight * scale;
+    ctx.drawImage(avatarImg, innerX + (avatarSize - w) / 2, headerY + (avatarSize - h) / 2, w, h);
+  } else {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.fillRect(innerX, headerY, avatarSize, avatarSize);
+    ctx.fillStyle = "#f5f5f5";
+    ctx.font = "700 24px Manrope, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText((name[0] || "L").toUpperCase(), innerX + avatarSize / 2, headerY + avatarSize / 2 + 1);
+    ctx.textBaseline = "alphabetic";
+  }
+  ctx.restore();
+
+  const textLeft = innerX + avatarSize + 16;
   ctx.textAlign = "left";
   ctx.fillStyle = "#f5f5f5";
-  ctx.font = "700 34px Manrope, sans-serif";
-  ctx.fillText(name, 96, footY);
-  ctx.fillStyle = "rgba(245,245,245,0.55)";
-  ctx.font = "500 28px Manrope, sans-serif";
-  ctx.fillText(`@${data.profile.username}`, 96, footY + 40);
+  ctx.font = "700 25px Manrope, sans-serif";
+  ctx.fillText(name, textLeft, headerY + 23);
+  ctx.fillStyle = "rgba(245, 245, 245, 0.55)";
+  ctx.font = "500 20px Manrope, sans-serif";
+  ctx.fillText(`@${data.profile.username}`, textLeft, headerY + 49);
 
-  ctx.textAlign = "right";
-  ctx.fillStyle = accent;
-  ctx.font = "800 34px Manrope, sans-serif";
-  ctx.fillText("LYNIV", W - 96, footY + 14);
-  ctx.fillStyle = "rgba(245,245,245,0.5)";
-  ctx.font = "500 24px Manrope, sans-serif";
-  ctx.fillText("Rate the vibe, not the stars", W - 96, footY + 48);
+  if (wordmarkImg) {
+    const wmH = 42;
+    const wmW = (wordmarkImg.naturalWidth / wordmarkImg.naturalHeight) * wmH;
+    ctx.drawImage(wordmarkImg, innerRight - wmW, headerY + (avatarSize - wmH) / 2, wmW, wmH);
+  } else {
+    ctx.textAlign = "right";
+    ctx.fillStyle = accent;
+    ctx.font = "800 30px Manrope, sans-serif";
+    ctx.fillText("LYNIV", innerRight, headerY + 36);
+  }
+
+  const trimmedBody = data.body?.trim() ?? "";
+  const chipLabel = `${tier.emoji}  ${tier.name.toUpperCase()}`;
+
+  if (trimmedBody) {
+    // Editorial two-zone layout: album + meta on top, airy quote below
+    const coverSize = 330;
+    const coverY = headerY + avatarSize + 48;
+    drawCover(ctx, coverImg, innerX, coverY, coverSize, 26, data.album.hues);
+
+    const metaX = innerX + coverSize + 40;
+    const metaW = innerRight - metaX;
+    let metaY = coverY + 28;
+
+    const pillH = drawTierPill(ctx, chipLabel, accent, metaX, metaY, "left");
+    metaY += pillH + 54;
+
+    const titleFontSize = data.album.title.length > 26 ? 40 : 48;
+    const titleLineH = titleFontSize + 10;
+    ctx.fillStyle = "#f5f5f5";
+    ctx.font = `800 ${titleFontSize}px Manrope, sans-serif`;
+    ctx.textAlign = "left";
+    const titleLines = wrapText(ctx, data.album.title, metaW, 2);
+    titleLines.forEach((line, idx) => ctx.fillText(line, metaX, metaY + idx * titleLineH));
+
+    metaY += titleLines.length * titleLineH + 14;
+    ctx.fillStyle = "rgba(245, 245, 245, 0.65)";
+    ctx.font = "500 26px Manrope, sans-serif";
+    const artistLines = wrapText(ctx, `${data.album.artist} · ${data.album.year}`, metaW, 2);
+    artistLines.forEach((line, idx) => ctx.fillText(line, metaX, metaY + idx * 34));
+
+    const dividerY = coverY + coverSize + 48;
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(innerX, dividerY);
+    ctx.lineTo(innerRight, dividerY);
+    ctx.stroke();
+
+    // Open editorial quote zone
+    const quoteTop = dividerY + 42;
+    const quoteBottom = H - cardPad - 76;
+    const quoteMaxH = quoteBottom - quoteTop;
+    const quoteFontSize = trimmedBody.length > 150 ? 34 : 40;
+    const quoteLineH = quoteFontSize + 16;
+
+    ctx.font = `500 ${quoteFontSize}px Manrope, sans-serif`;
+    const quoteLines = wrapText(ctx, `“${trimmedBody}”`, innerW - 36, 4);
+    const totalQuoteH = quoteLines.length * quoteLineH;
+    const quoteStartY = quoteTop + Math.max(0, (quoteMaxH - totalQuoteH) / 2) + quoteFontSize;
+
+    // Subtle accent quote bar
+    ctx.fillStyle = accent;
+    ctx.save();
+    roundRectPath(ctx, innerX, quoteStartY - quoteFontSize + 4, 5, totalQuoteH - 12, 3);
+    ctx.globalAlpha = 0.85;
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = "rgba(245, 245, 245, 0.92)";
+    ctx.textAlign = "left";
+    quoteLines.forEach((line, idx) => {
+      ctx.fillText(line, innerX + 28, quoteStartY + idx * quoteLineH);
+    });
+  } else {
+    // Clean centered showcase when no written note is attached
+    const coverSize = 420;
+    const coverX = (W - coverSize) / 2;
+    const coverY = headerY + avatarSize + 48;
+    drawCover(ctx, coverImg, coverX, coverY, coverSize, 32, data.album.hues);
+
+    const pillY = coverY + coverSize + 48;
+    const pillH = drawTierPill(ctx, chipLabel, accent, W / 2, pillY, "center");
+
+    const titleY = pillY + pillH + 62;
+    ctx.fillStyle = "#f5f5f5";
+    ctx.font = "800 50px Manrope, sans-serif";
+    ctx.textAlign = "center";
+    const titleLines = wrapText(ctx, data.album.title, innerW, 2);
+    titleLines.forEach((line, idx) => ctx.fillText(line, W / 2, titleY + idx * 58));
+
+    const artistY = titleY + titleLines.length * 58 + 8;
+    ctx.fillStyle = "rgba(245, 245, 245, 0.65)";
+    ctx.font = "500 28px Manrope, sans-serif";
+    ctx.fillText(`${data.album.artist} · ${data.album.year}`, W / 2, artistY);
+  }
+
+  // Minimal subtle bottom footer
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(245, 245, 245, 0.42)";
+  ctx.font = "500 21px Manrope, sans-serif";
+  ctx.fillText("Rate the vibe, not the stars · lyniv", W / 2, H - cardPad - 28);
 
   return canvas;
 }
