@@ -35,16 +35,20 @@ export type ReviewCommentNode = ReviewCommentRow & {
 
 type RawReviewRow = Omit<ReviewRow, "likeCount" | "likedByMe" | "commentCount"> & {
   review_likes?: Array<{ user_id: string }> | null;
-  review_comments?: Array<{ count: number }> | null;
+  review_comments?: Array<{ id?: string; count?: number }> | null;
 };
 
-const BASE_SELECT = "*, profiles(username, display_name, avatar_url)";
-const ENGAGEMENT_SELECT = `${BASE_SELECT}, review_likes(user_id), review_comments(count)`;
+const BASE_SELECT = "*, profiles!reviews_user_id_fkey(username, display_name, avatar_url)";
+const ENGAGEMENT_SELECT = `${BASE_SELECT}, review_likes!review_likes_review_id_fkey(user_id), review_comments!review_comments_review_id_fkey(id)`;
 
 function mapReviewRows(rows: RawReviewRow[], viewerUserId?: string | null): ReviewRow[] {
   return rows.map(({ review_likes, review_comments, ...rest }) => {
     const likes = Array.isArray(review_likes) ? review_likes : [];
-    const commentCount = Array.isArray(review_comments) ? (review_comments[0]?.count ?? 0) : 0;
+    const comments = Array.isArray(review_comments) ? review_comments : [];
+    const commentCount =
+      comments.length === 1 && typeof comments[0]?.count === "number"
+        ? comments[0].count
+        : comments.length;
     return {
       ...rest,
       likeCount: likes.length,
@@ -62,13 +66,10 @@ async function runReviewQuery(
   if (!error) {
     return mapReviewRows((data ?? []) as RawReviewRow[], viewerUserId);
   }
-  // Gracefully fall back if review_likes / review_comments migration hasn't been applied yet.
-  if (error.message.includes("review_likes") || error.message.includes("review_comments")) {
-    const fallback = await buildQuery(BASE_SELECT);
-    if (fallback.error) throw fallback.error;
-    return mapReviewRows((fallback.data ?? []) as RawReviewRow[], viewerUserId);
-  }
-  throw error;
+  console.warn("Engagement review query failed, falling back to base review select:", error.message);
+  const fallback = await buildQuery(BASE_SELECT);
+  if (fallback.error) throw fallback.error;
+  return mapReviewRows((fallback.data ?? []) as RawReviewRow[], viewerUserId);
 }
 
 export async function recentReviews(limit = 20, excludeUserId?: string | null, viewerUserId: string | null = excludeUserId ?? null) {
@@ -133,7 +134,8 @@ export async function toggleReviewLike(input: {
   return true;
 }
 
-const COMMENT_SELECT = "id, review_id, user_id, parent_id, body, created_at, profiles(username, display_name, avatar_url)";
+const COMMENT_SELECT =
+  "id, review_id, user_id, parent_id, body, created_at, profiles!review_comments_user_id_fkey(username, display_name, avatar_url)";
 
 export async function fetchReviewComments(reviewId: string): Promise<ReviewCommentRow[]> {
   const { data, error } = await supabase
