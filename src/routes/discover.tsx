@@ -83,12 +83,27 @@ function Discover() {
             </p>
           </div>
           <div className="scrollbar-none flex gap-3 overflow-x-auto px-4 pb-2 md:px-10">
-            {reviews.data?.length ? (
+            {reviews.isLoading ? (
+              [0, 1, 2].map((i) => (
+                <div key={i} className="h-28 w-80 shrink-0 animate-pulse rounded-lg bg-card" />
+              ))
+            ) : reviews.isError ? (
+              <div className="flex items-center gap-3 text-sm text-muted-foreground">
+                <span>Could not load reviews right now.</span>
+                <button
+                  type="button"
+                  onClick={() => reviews.refetch()}
+                  className="rounded-full border border-border px-3 py-1 text-xs font-semibold hover:bg-muted"
+                >
+                  Retry
+                </button>
+              </div>
+            ) : reviews.data?.length ? (
               reviews.data.map((r) => (
                 <div key={r.id} className="w-80 shrink-0"><ReviewCard review={r} /></div>
               ))
             ) : (
-              <p className="px-4 text-sm text-muted-foreground md:px-10">{reviews.isLoading ? "Loading…" : "No reviews yet — rate an album to start the feed."}</p>
+              <p className="text-sm text-muted-foreground">No reviews yet — rate an album to start the feed.</p>
             )}
           </div>
         </section>
@@ -169,7 +184,26 @@ function Discover() {
               </p>
             </div>
             {topAlbumsFeed.isLoading ? (
-              <p className="px-4 text-sm text-muted-foreground md:px-10">Loading top albums…</p>
+              <div className="scrollbar-none flex gap-3 overflow-x-auto px-4 pb-2 md:px-10">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <div key={i} className="w-40 shrink-0 rounded-lg bg-card p-3 md:w-48">
+                    <div className="aspect-square w-full animate-pulse rounded-md bg-muted" />
+                    <div className="mt-3 h-4 w-3/4 animate-pulse rounded bg-muted" />
+                    <div className="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-muted" />
+                  </div>
+                ))}
+              </div>
+            ) : topAlbumsFeed.isError ? (
+              <div className="flex items-center gap-3 px-4 text-sm text-muted-foreground md:px-10">
+                <span>Could not load top albums right now.</span>
+                <button
+                  type="button"
+                  onClick={() => topAlbumsFeed.refetch()}
+                  className="rounded-full border border-border px-3 py-1 text-xs font-semibold hover:bg-muted"
+                >
+                  Retry
+                </button>
+              </div>
             ) : (
               <div className="scrollbar-none flex gap-3 overflow-x-auto px-4 pb-2 md:px-10">
                 {topAlbumsFeed.data?.albums.map((album) => (
@@ -182,11 +216,34 @@ function Discover() {
 
         <section className="mt-10">
           <h2 className="mb-3 px-4 text-xl font-bold md:px-10">Trending Albums</h2>
-          <div className="scrollbar-none flex gap-3 overflow-x-auto px-4 pb-2 md:px-10">
-            {trending.data?.map((a) => (
-              <div key={a.id} className="w-40 shrink-0 md:w-48"><AlbumCard album={a} /></div>
-            ))}
-          </div>
+          {trending.isLoading ? (
+            <div className="scrollbar-none flex gap-3 overflow-x-auto px-4 pb-2 md:px-10">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="w-40 shrink-0 rounded-lg bg-card p-3 md:w-48">
+                  <div className="aspect-square w-full animate-pulse rounded-md bg-muted" />
+                  <div className="mt-3 h-4 w-3/4 animate-pulse rounded bg-muted" />
+                  <div className="mt-1.5 h-3 w-1/2 animate-pulse rounded bg-muted" />
+                </div>
+              ))}
+            </div>
+          ) : trending.isError ? (
+            <div className="flex items-center gap-3 px-4 text-sm text-muted-foreground md:px-10">
+              <span>Could not load trending albums right now.</span>
+              <button
+                type="button"
+                onClick={() => trending.refetch()}
+                className="rounded-full border border-border px-3 py-1 text-xs font-semibold hover:bg-muted"
+              >
+                Retry
+              </button>
+            </div>
+          ) : (
+            <div className="scrollbar-none flex gap-3 overflow-x-auto px-4 pb-2 md:px-10">
+              {trending.data?.map((a) => (
+                <div key={a.id} className="w-40 shrink-0 md:w-48"><AlbumCard album={a} /></div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </AppShell>

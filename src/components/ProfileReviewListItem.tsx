@@ -1,16 +1,15 @@
 import { Link } from "@tanstack/react-router";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { Heart, MessageCircle, Share2 } from "lucide-react";
-import { useEffect, useState } from "react";
-import { toast } from "sonner";
+import { useState } from "react";
 import { getAlbumSync, musicSource, type Album } from "@/lib/albums";
-import { useAuth } from "@/lib/auth";
-import { toggleReviewLike, type ReviewRow } from "@/lib/reviews";
+import type { ReviewRow } from "@/lib/reviews";
 import { cn } from "@/lib/utils";
 import { AlbumCover } from "./AlbumCover";
 import { ReviewCommentsDialog } from "./ReviewCommentsDialog";
 import { TierBadge } from "./TierBadge";
+import { useReviewLike } from "./useReviewLike";
 
 export function ProfileReviewListItem({
   review,
@@ -19,15 +18,12 @@ export function ProfileReviewListItem({
   review: ReviewRow;
   onShare?: ((review: ReviewRow, album: Album) => void) | undefined;
 }) {
-  const { session } = useAuth();
-  const userId = session?.user.id ?? null;
-  const queryClient = useQueryClient();
   const [commentsOpen, setCommentsOpen] = useState(false);
-  const [optimisticLike, setOptimisticLike] = useState<{ liked: boolean; count: number } | null>(null);
-
-  useEffect(() => {
-    setOptimisticLike(null);
-  }, [review.likedByMe, review.likeCount]);
+  const { liked, likeCount, handleLikeClick } = useReviewLike({
+    reviewId: review.id,
+    initialLiked: review.likedByMe,
+    initialCount: review.likeCount,
+  });
 
   const { data: album, isLoading } = useQuery({
     queryKey: ["album", review.album_id],
@@ -40,57 +36,20 @@ export function ProfileReviewListItem({
     enabled: Boolean(review.album_id),
   });
 
-  const liked = optimisticLike ? optimisticLike.liked : review.likedByMe;
-  const likeCount = optimisticLike ? optimisticLike.count : review.likeCount;
-
-  const likeMutation = useMutation({
-    mutationFn: async (currentlyLiked: boolean) => {
-      if (!userId) throw new Error("Sign in to like reviews");
-      return toggleReviewLike({
-        reviewId: review.id,
-        userId,
-        currentlyLiked,
-      });
-    },
-    onMutate: (currentlyLiked) => {
-      const nextLiked = !currentlyLiked;
-      const baseCount = optimisticLike ? optimisticLike.count : review.likeCount;
-      setOptimisticLike({
-        liked: nextLiked,
-        count: Math.max(0, baseCount + (nextLiked ? 1 : -1)),
-      });
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["reviews"] });
-    },
-    onError: (err: Error) => {
-      setOptimisticLike(null);
-      toast.error(err.message || "Could not update like");
-    },
-  });
-
-  const handleLikeClick = () => {
-    if (!userId) {
-      toast.message("Sign in to like reviews");
-      return;
-    }
-    if (likeMutation.isPending) return;
-    likeMutation.mutate(liked);
-  };
-
-  const handleRowClick = (e: React.MouseEvent<HTMLDivElement>) => {
+  const handleRowClick = (e: React.MouseEvent<HTMLElement>) => {
     if ((e.target as HTMLElement).closest("a, button")) return;
     setCommentsOpen(true);
   };
 
   const timeAgo = formatDistanceToNow(new Date(review.created_at), { addSuffix: true });
   const albumLabel = album ? `${album.title} · ${album.artist}` : undefined;
+  const targetTitle = album?.title ?? "album";
 
   return (
     <>
-      <div
+      <article
         onClick={handleRowClick}
-        className="flex cursor-pointer gap-3.5 rounded-xl border border-border/60 bg-card/60 p-3.5 transition-colors hover:bg-card hover:border-border"
+        className="flex cursor-pointer gap-3.5 rounded-xl border border-border/60 bg-card/60 p-3.5 transition-colors hover:border-border hover:bg-card"
       >
         <div className="w-20 shrink-0 sm:w-24">
           {isLoading ? (
@@ -138,15 +97,15 @@ export function ProfileReviewListItem({
           </div>
 
           <div className="mt-3 flex items-center justify-between text-xs text-muted-foreground">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={handleLikeClick}
                 aria-pressed={liked}
-                aria-label="Like review"
+                aria-label={liked ? `Unlike review of ${targetTitle}` : `Like review of ${targetTitle}`}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-2 py-1 font-semibold transition-colors hover:bg-elevated",
-                  liked ? "text-rose-400" : "hover:text-foreground",
+                  "inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold tabular-nums transition-colors hover:bg-elevated",
+                  liked ? "text-like" : "hover:text-foreground",
                 )}
               >
                 <Heart className={cn("h-4 w-4 transition-transform", liked && "scale-110 fill-current")} />
@@ -156,8 +115,8 @@ export function ProfileReviewListItem({
               <button
                 type="button"
                 onClick={() => setCommentsOpen(true)}
-                aria-label="View review comments"
-                className="inline-flex items-center gap-1.5 rounded-full px-2 py-1 font-semibold transition-colors hover:bg-elevated hover:text-foreground"
+                aria-label={`Open review and comments for ${targetTitle} (${review.commentCount})`}
+                className="inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold tabular-nums transition-colors hover:bg-elevated hover:text-foreground"
               >
                 <MessageCircle className="h-4 w-4" />
                 <span>{review.commentCount}</span>
@@ -169,14 +128,14 @@ export function ProfileReviewListItem({
                 type="button"
                 onClick={() => onShare(review, album)}
                 aria-label={`Share review of ${album.title}`}
-                className="rounded-full p-1.5 text-muted-foreground transition-colors hover:bg-elevated hover:text-foreground"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-elevated hover:text-foreground"
               >
                 <Share2 className="h-4 w-4" />
               </button>
             )}
           </div>
         </div>
-      </div>
+      </article>
 
       <ReviewCommentsDialog
         review={review}

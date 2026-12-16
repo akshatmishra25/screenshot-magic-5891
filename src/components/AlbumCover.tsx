@@ -1,9 +1,27 @@
 import type { Album } from "@/lib/albums";
 import { cn } from "@/lib/utils";
 
-export function AlbumCover({ album, className, large }: { album: Album; className?: string; large?: boolean }) {
+export function AlbumCover({
+  album,
+  className,
+  large,
+  priority = false,
+}: {
+  album: Album;
+  className?: string;
+  large?: boolean;
+  priority?: boolean;
+}) {
   if (album.coverUrl) {
-    return <img src={album.coverUrl} alt={`${album.title} cover`} className={cn("aspect-square w-full rounded-md object-cover", className)} />;
+    return (
+      <img
+        src={album.coverUrl}
+        alt={`${album.title} cover`}
+        loading={priority ? "eager" : "lazy"}
+        decoding="async"
+        className={cn("aspect-square w-full rounded-md object-cover", className)}
+      />
+    );
   }
   const [a, b] = album.hues;
   return (

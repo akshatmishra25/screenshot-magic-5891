@@ -260,6 +260,8 @@ function AuthPage() {
               <input
                 className={input}
                 type="email"
+                aria-label="Email"
+                autoComplete="email"
                 required
                 placeholder="Email"
                 value={email}
@@ -305,6 +307,8 @@ function AuthPage() {
                 <input
                   className={input}
                   type="password"
+                  aria-label="New password"
+                  autoComplete="new-password"
                   required
                   minLength={6}
                   placeholder="New password"
@@ -314,6 +318,8 @@ function AuthPage() {
                 <input
                   className={input}
                   type="password"
+                  aria-label="Confirm new password"
+                  autoComplete="new-password"
                   required
                   minLength={6}
                   placeholder="Confirm new password"
@@ -358,8 +364,27 @@ function AuthPage() {
               </>
             )}
             <form onSubmit={submit} className="space-y-3">
-              <input className={input} type="email" required placeholder="Email" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <input className={input} type="password" required minLength={6} placeholder="Password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <input
+                className={input}
+                type="email"
+                aria-label="Email"
+                autoComplete="email"
+                required
+                placeholder="Email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <input
+                className={input}
+                type="password"
+                aria-label="Password"
+                autoComplete={mode === "in" ? "current-password" : "new-password"}
+                required
+                minLength={6}
+                placeholder="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+              />
               {mode === "in" && (
                 <div className="flex justify-end">
                   <button

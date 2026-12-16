@@ -210,7 +210,7 @@ export function ReviewCommentsDialog({
           <DialogTitle className="flex items-center gap-2 text-base font-bold">
             <MessageCircle className="h-4 w-4 text-primary" />
             <span>Review discussion</span>
-            <span className="text-xs font-normal text-muted-foreground">({commentTotal})</span>
+            <span className="text-xs font-normal tabular-nums text-muted-foreground">({commentTotal})</span>
           </DialogTitle>
           <DialogDescription className="text-xs">
             {albumLabel ? `${reviewerName} on ${albumLabel}` : `Review by ${reviewerName}`}
@@ -264,9 +264,10 @@ export function ReviewCommentsDialog({
                     type="button"
                     onClick={onToggleLike}
                     aria-pressed={liked}
+                    aria-label={liked ? `Unlike review by ${reviewerName}` : `Like review by ${reviewerName}`}
                     className={cn(
-                      "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-xs font-semibold transition-colors hover:bg-elevated",
-                      liked ? "text-rose-400" : "text-muted-foreground hover:text-foreground",
+                      "inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors hover:bg-elevated",
+                      liked ? "text-like" : "text-muted-foreground hover:text-foreground",
                     )}
                   >
                     <Heart className={cn("h-3.5 w-3.5", liked && "fill-current")} />
@@ -328,6 +329,7 @@ export function ReviewCommentsDialog({
               <div className="flex items-center gap-2">
                 <input
                   ref={inputRef}
+                  aria-label={replyingTo ? `Reply to ${replyingTo.authorName}` : "Add a comment"}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
                   maxLength={500}

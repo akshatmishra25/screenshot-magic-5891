@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-16T21:50:00+05:30",
+  "title": "Design System: Lyniv",
+  "extensions": {
+    "colorMeta": {
+      "obsidian-canvas": {
+        "role": "neutral",
+        "displayName": "Obsidian Canvas",
+        "canonical": "oklch(0.17 0 0)",
+        "tonalRamp": ["oklch(0.14 0 0)", "oklch(0.17 0 0)", "oklch(0.21 0 0)", "oklch(0.26 0 0)", "oklch(0.36 0 0)", "oklch(0.54 0 0)", "oklch(0.78 0 0)", "oklch(0.95 0 0)"]
+      },
+      "chalk-ink": {
+        "role": "neutral",
+        "displayName": "Chalk Ink",
+        "canonical": "oklch(0.97 0 0)",
+        "tonalRamp": ["oklch(0.15 0 0)", "oklch(0.24 0 0)", "oklch(0.38 0 0)", "oklch(0.55 0 0)", "oklch(0.7 0 0)", "oklch(0.84 0 0)", "oklch(0.93 0 0)", "oklch(0.97 0 0)"]
+      },
+      "charcoal-vinyl": {
+        "role": "neutral",
+        "displayName": "Charcoal Vinyl",
+        "canonical": "oklch(0.205 0 0)",
+        "tonalRamp": ["oklch(0.15 0 0)", "oklch(0.205 0 0)", "oklch(0.25 0 0)", "oklch(0.32 0 0)", "oklch(0.45 0 0)", "oklch(0.62 0 0)", "oklch(0.8 0 0)", "oklch(0.95 0 0)"]
+      },
+      "elevated-sleeve": {
+        "role": "neutral",
+        "displayName": "Elevated Sleeve",
+        "canonical": "oklch(0.25 0 0)",
+        "tonalRamp": ["oklch(0.16 0 0)", "oklch(0.21 0 0)", "oklch(0.25 0 0)", "oklch(0.33 0 0)", "oklch(0.47 0 0)", "oklch(0.65 0 0)", "oklch(0.82 0 0)", "oklch(0.95 0 0)"]
+      },
+      "signal-emerald": {
+        "role": "primary",
+        "displayName": "Signal Emerald",
+        "canonical": "oklch(0.72 0.19 150)",
+        "tonalRamp": ["oklch(0.2 0.06 150)", "oklch(0.32 0.1 150)", "oklch(0.45 0.14 150)", "oklch(0.58 0.17 150)", "oklch(0.72 0.19 150)", "oklch(0.8 0.15 150)", "oklch(0.88 0.09 150)", "oklch(0.95 0.04 150)"]
+      },
+      "midnight-violet": {
+        "role": "secondary",
+        "displayName": "Midnight Violet",
+        "canonical": "oklch(0.62 0.24 300)",
+        "tonalRamp": ["oklch(0.18 0.07 300)", "oklch(0.3 0.14 300)", "oklch(0.44 0.19 300)", "oklch(0.54 0.22 300)", "oklch(0.62 0.24 300)", "oklch(0.74 0.18 300)", "oklch(0.86 0.1 300)", "oklch(0.95 0.04 300)"]
+      },
+      "grail-gold": {
+        "role": "tier",
+        "displayName": "Grail Gold",
+        "canonical": "oklch(0.84 0.16 85)",
+        "tonalRamp": ["oklch(0.22 0.05 85)", "oklch(0.35 0.08 85)", "oklch(0.48 0.11 85)", "oklch(0.62 0.14 85)", "oklch(0.74 0.16 85)", "oklch(0.84 0.16 85)", "oklch(0.9 0.11 85)", "oklch(0.96 0.05 85)"]
+      },
+      "pollution-crimson": {
+        "role": "tier",
+        "displayName": "Pollution Crimson",
+        "canonical": "oklch(0.64 0.22 25)",
+        "tonalRamp": ["oklch(0.18 0.07 25)", "oklch(0.3 0.13 25)", "oklch(0.44 0.18 25)", "oklch(0.55 0.21 25)", "oklch(0.64 0.22 25)", "oklch(0.75 0.16 25)", "oklch(0.86 0.09 25)", "oklch(0.95 0.03 25)"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Landing hero headline and error page title." },
+      "headline": { "displayName": "Headline", "purpose": "Page-level section titles." },
+      "title": { "displayName": "Title", "purpose": "Card titles, dialog headers, and profile headings." },
+      "body": { "displayName": "Body", "purpose": "Reviews, navigation links, descriptions, and form copy." },
+      "label": { "displayName": "Label", "purpose": "Tier badges, timestamps, and secondary counts." }
+    },
+    "shadows": [
+      {
+        "name": "shadow-card",
+        "value": "0 12px 32px -12px oklch(0 0 0 / 70%)",
+        "purpose": "Ambient lift beneath album cover artwork on grids and showcases."
+      }
+    ],
+    "motion": [
+      {
+        "name": "hover-transition",
+        "value": "transition-all duration-300",
+        "purpose": "Album card lift and cover scale on hover."
+      },
+      {
+        "name": "color-transition",
+        "value": "transition-colors duration-150",
+        "purpose": "Interactive buttons, links, and feed cards."
+      }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Primary action control on Signal Emerald fill.",
+      "html": "<button class=\"ds-btn-primary\">Save tier</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 8px 16px; border-radius: 8px; border: none; background: var(--primary, oklch(0.72 0.19 150)); color: var(--primary-foreground, oklch(0.15 0 0)); font: 600 14px/1 Manrope, sans-serif; cursor: pointer; transition: opacity 150ms ease; } .ds-btn-primary:hover { opacity: 0.9; } .ds-btn-primary:focus-visible { outline: 2px solid var(--ring, oklch(0.72 0.19 150)); outline-offset: 2px; } .ds-btn-primary:active { transform: scale(0.98); }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Secondary action button on Secondary Slate.",
+      "html": "<button class=\"ds-btn-secondary\">Edit Profile</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border, oklch(1 0 0 / 9%)); background: var(--secondary, oklch(0.26 0 0)); color: var(--secondary-foreground, oklch(0.97 0 0)); font: 600 14px/1 Manrope, sans-serif; cursor: pointer; transition: opacity 150ms ease; } .ds-btn-secondary:hover { opacity: 0.85; } .ds-btn-secondary:focus-visible { outline: 2px solid var(--ring, oklch(0.72 0.19 150)); outline-offset: 2px; } .ds-btn-secondary:active { transform: scale(0.98); }"
+    },
+    {
+      "name": "Tier Badge",
+      "kind": "chip",
+      "refersTo": "tier-badge",
+      "description": "Four-tier vibe indicator pill with semantic icon and soft hue tint.",
+      "html": "<span class=\"ds-tier-badge\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M2 4l3 12h14l3-12-6 7-4-7-4 7-6-7zm3 16h14\"/></svg>The Holy Grail</span>",
+      "css": ".ds-tier-badge { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 9999px; background: oklch(0.84 0.16 85 / 15%); color: var(--tier-grail, oklch(0.84 0.16 85)); font: 700 11px/1.3 Manrope, sans-serif; }"
+    },
+    {
+      "name": "Search Bar",
+      "kind": "input",
+      "refersTo": "search-input",
+      "description": "Full-pill album and artist search input.",
+      "html": "<label class=\"ds-search\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-search-input\" placeholder=\"Search for an album, artist or genre\" /></label>",
+      "css": ".ds-search { display: flex; align-items: center; gap: 12px; width: 100%; max-width: 576px; padding: 12px 20px; border-radius: 9999px; background: var(--elevated, oklch(0.25 0 0)); color: var(--muted-foreground, oklch(0.7 0 0)); } .ds-search:focus-within { outline: 2px solid var(--primary, oklch(0.72 0.19 150)); } .ds-search-input { width: 100%; background: transparent; border: none; color: var(--foreground, oklch(0.97 0 0)); font: 400 14px/1.4 Manrope, sans-serif; outline: none; }"
+    },
+    {
+      "name": "Album Card",
+      "kind": "card",
+      "refersTo": "album-card",
+      "description": "Album shelf item pairing artwork with title, artist, and release year.",
+      "html": "<a class=\"ds-album-card\" href=\"#\"><div class=\"ds-album-art\"></div><p class=\"ds-album-title\">Currents</p><p class=\"ds-album-meta\">Tame Impala · 2015</p></a>",
+      "css": ".ds-album-card { display: block; padding: 12px; border-radius: 8px; background: var(--card, oklch(0.205 0 0)); color: var(--foreground, oklch(0.97 0 0)); text-decoration: none; transition: transform 300ms ease, background 300ms ease; } .ds-album-card:hover { transform: translateY(-4px); background: var(--elevated, oklch(0.25 0 0)); } .ds-album-card:focus-visible { outline: 2px solid var(--ring, oklch(0.72 0.19 150)); outline-offset: 2px; } .ds-album-art { aspect-ratio: 1 / 1; width: 100%; border-radius: 6px; background: linear-gradient(135deg, oklch(0.55 0.18 280), oklch(0.25 0.12 310)); box-shadow: 0 12px 32px -12px oklch(0 0 0 / 70%); } .ds-album-title { margin: 12px 0 0; font: 700 14px/1.3 Manrope, sans-serif; } .ds-album-meta { margin: 2px 0 0; color: var(--muted-foreground, oklch(0.7 0 0)); font: 400 12px/1.3 Manrope, sans-serif; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Midnight Crate",
+    "overview": "Lyniv is built as a dark, calm listening shelf where album artwork carries the emotional color of the page and neutral surfaces stay quietly out of the way. Instead of competing with covers through loud chrome or decorative gradients, the interface steps cleanly across subtle dark luminance levels so everyday listeners and social critics can scan reviews, sort vibe tiers, and browse feeds effortlessly on desktop or mobile.\n\nColor signal is disciplined: emerald green marks primary calls to action and focus states, while each of the four vibe tiers owns a distinct semantic hue (*Grail Gold*, *Rotation Emerald*, *Lofi Violet*, and *Pollution Crimson*) so taste signals read at a glance.",
+    "keyCharacteristics": [
+      "Dark-first obsidian surfaces anchored by album art rather than chrome",
+      "Geometric Space Grotesk headlines paired with crisp Manrope UI copy",
+      "Expressive four-tier hue system replacing star-rating clutter",
+      "Subtle tonal elevation with ambient cover shadows reserved for sleeve art and dialogs"
+    ],
+    "rules": [
+      {
+        "name": "The Artwork-First Color Rule",
+        "body": "Neutral containers stay within dark neutral luminance steps (`oklch(0.17 0 0)` to `oklch(0.26 0 0)`), reserving saturated chroma strictly for primary actions, album artwork/hero washes, and tier badges.",
+        "section": "colors"
+      },
+      {
+        "name": "The Single-Boundary Elevation Rule",
+        "body": "Surfaces prefer tonal stepping (`background` -> `card` -> `elevated`) or a crisp 1px border (`oklch(1 0 0 / 9%)`) instead of heavy outer drop shadows on every feed item.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do keep neutral surfaces on oklch(0.17 0 0), oklch(0.205 0 0), and oklch(0.25 0 0) so album art provides the chromatic variety.",
+      "Do use the four semantic tier hues consistently via tiers.ts and TierBadge whenever displaying ratings.",
+      "Do preserve 12px (md) spacing across dense grids and reserve --shadow-card (0 12px 32px -12px oklch(0 0 0 / 70%)) for album artwork and floating containers.",
+      "Do keep primary app actions reachable with keyboard focus (focus-visible emerald ring) and responsive spacing above the mobile bottom bar (pb-24)."
+    ],
+    "donts": [
+      "Don't introduce light-mode white surfaces or arbitrary off-palette hex colors where CSS tokens exist.",
+      "Don't replace vibe tiers with numeric or 5-star UI patterns.",
+      "Don't stack heavy box shadows onto flat feed cards that already use tonal contrast or hairline borders.",
+      "Don't skip accessible contrast or clear interactive hit areas on mobile controls."
+    ]
+  }
+}

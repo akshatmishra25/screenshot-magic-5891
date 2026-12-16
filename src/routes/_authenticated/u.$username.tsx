@@ -76,7 +76,7 @@ function ReviewAlbumCard({ review, onShare }: { review: ReviewRow; onShare?: ((r
             e.stopPropagation();
             onShare(review, album);
           }}
-          className="absolute right-2 top-2 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-background/80 text-foreground opacity-0 shadow-card backdrop-blur transition-all hover:scale-110 hover:text-primary focus-visible:opacity-100 group-hover:opacity-100 sm:opacity-0"
+          className="absolute right-2 top-2 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-background/85 text-foreground opacity-95 shadow-card backdrop-blur transition-all hover:scale-110 hover:text-primary focus-visible:opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
         >
           <Share2 className="h-4 w-4" />
         </button>
@@ -241,11 +241,11 @@ function ProfilePage() {
 
           <div className="grid flex-1 grid-cols-2 gap-4 text-center sm:max-w-xs">
             <div>
-              <p className="font-display text-2xl font-bold text-foreground sm:text-3xl">{list.length}</p>
+              <p className="font-display text-2xl font-bold tabular-nums text-foreground sm:text-3xl">{list.length}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">Reviews<br className="sm:hidden" /> Posted</p>
             </div>
             <div>
-              <p className="font-display text-2xl font-bold text-foreground sm:text-3xl">{totalLikes}</p>
+              <p className="font-display text-2xl font-bold tabular-nums text-foreground sm:text-3xl">{totalLikes}</p>
               <p className="mt-0.5 text-xs text-muted-foreground">Likes<br className="sm:hidden" /> Received</p>
             </div>
           </div>
@@ -255,7 +255,7 @@ function ProfilePage() {
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{name}</h1>
           <p className="text-sm text-muted-foreground">@{p.username}</p>
 
-          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-foreground/90">
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm tabular-nums text-foreground/90">
             <Users className="h-4 w-4 text-muted-foreground" />
             <button
               type="button"
@@ -293,6 +293,7 @@ function ProfilePage() {
           {isMe ? (
             <button
               type="button"
+              aria-expanded={editing}
               onClick={() => setEditing((v) => !v)}
               className="w-full max-w-xl cursor-pointer rounded-xl border border-border bg-elevated/70 py-2.5 text-sm font-bold text-foreground transition hover:bg-elevated"
             >
@@ -301,6 +302,7 @@ function ProfilePage() {
           ) : (
             <button
               type="button"
+              aria-pressed={isFollowing}
               disabled={followMutation.isPending || followStats.isLoading}
               onClick={() => {
                 if (!viewerId) {
@@ -386,7 +388,7 @@ function ProfilePage() {
                   aria-label="List view"
                   aria-pressed={viewMode === "list"}
                   className={cn(
-                    "rounded-full p-1.5 transition-colors",
+                    "inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors",
                     viewMode === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -398,7 +400,7 @@ function ProfilePage() {
                   aria-label="Grid view"
                   aria-pressed={viewMode === "grid"}
                   className={cn(
-                    "rounded-full p-1.5 transition-colors",
+                    "inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors",
                     viewMode === "grid" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
                   )}
                 >
@@ -409,6 +411,7 @@ function ProfilePage() {
 
             <button
               type="button"
+              aria-expanded={searchOpen}
               onClick={() => {
                 setSearchOpen((prev) => {
                   if (prev) setSearchText("");
@@ -417,11 +420,11 @@ function ProfilePage() {
               }}
               aria-label="Search reviews"
               className={cn(
-                "flex h-8 w-8 items-center justify-center rounded-full border border-border bg-elevated text-muted-foreground transition hover:text-foreground",
+                "flex h-9 w-9 items-center justify-center rounded-full border border-border bg-elevated text-muted-foreground transition hover:text-foreground",
                 searchOpen && "border-primary text-foreground",
               )}
             >
-              {searchOpen ? <X className="h-3.5 w-3.5" /> : <Search className="h-3.5 w-3.5" />}
+              {searchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
             </button>
           </div>
 
@@ -429,6 +432,7 @@ function ProfilePage() {
             <div className="mt-3">
               <input
                 type="search"
+                aria-label="Filter reviews by album, artist, or note"
                 value={searchText}
                 onChange={(e) => setSearchText(e.target.value)}
                 placeholder="Filter reviews by album, artist, or note…"
@@ -472,7 +476,7 @@ function ProfilePage() {
                     tierTab === t.id ? `${t.bg} text-primary-foreground` : "bg-elevated text-foreground hover:bg-muted",
                   )}
                 >
-                  {t.emoji} {t.name} <span className="opacity-70">{n}</span>
+                  {t.emoji} {t.name} <span className="tabular-nums opacity-70">{n}</span>
                 </button>
               );
             })}
@@ -546,33 +550,52 @@ function EditProfile({
       }}
       className="mt-6 grid max-w-xl gap-3 rounded-xl bg-card p-4"
     >
-      <input
-        className={input}
-        placeholder="Display name"
-        value={display}
-        onChange={(e) => setDisplay(e.target.value)}
-        maxLength={50}
-      />
-      <input
-        className={input}
-        placeholder="Avatar image URL"
-        value={avatar}
-        onChange={(e) => setAvatar(e.target.value)}
-      />
-      <textarea
-        className={input}
-        placeholder="Short bio"
-        value={bio}
-        onChange={(e) => setBio(e.target.value)}
-        maxLength={160}
-        rows={2}
-      />
-      <button
-        disabled={save.isPending}
-        className="rounded-full bg-primary py-2 text-sm font-bold text-primary-foreground disabled:opacity-50"
-      >
-        Save
-      </button>
+      <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
+        <span>Display name</span>
+        <input
+          className={input}
+          placeholder="Display name"
+          value={display}
+          onChange={(e) => setDisplay(e.target.value)}
+          maxLength={50}
+        />
+      </label>
+      <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
+        <span>Avatar image URL</span>
+        <input
+          className={input}
+          type="url"
+          placeholder="https://…"
+          value={avatar}
+          onChange={(e) => setAvatar(e.target.value)}
+        />
+      </label>
+      <label className="grid gap-1 text-xs font-semibold text-muted-foreground">
+        <span>Short bio</span>
+        <textarea
+          className={input}
+          placeholder="Short bio"
+          value={bio}
+          onChange={(e) => setBio(e.target.value)}
+          maxLength={160}
+          rows={2}
+        />
+      </label>
+      <div className="flex items-center justify-end gap-2">
+        <button
+          type="button"
+          onClick={onDone}
+          className="rounded-full border border-border px-4 py-2 text-sm font-semibold text-muted-foreground transition hover:text-foreground"
+        >
+          Cancel
+        </button>
+        <button
+          disabled={save.isPending}
+          className="rounded-full bg-primary px-5 py-2 text-sm font-bold text-primary-foreground transition hover:opacity-95 disabled:opacity-50"
+        >
+          {save.isPending ? "Saving…" : "Save"}
+        </button>
+      </div>
     </form>
   );
 }
@@ -635,9 +658,9 @@ function SpotifyProfileBadge({
 
   if (connection?.connected) {
     return (
-      <div className="mt-2.5 inline-flex flex-wrap items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs text-foreground backdrop-blur-sm shadow-sm">
-        <span className="flex items-center gap-1.5 font-medium text-emerald-400">
-          <SpotifyIcon className="h-3.5 w-3.5 fill-[#1DB954]" />
+      <div className="mt-2.5 inline-flex flex-wrap items-center gap-2 rounded-full border border-spotify/30 bg-spotify/10 px-3 py-1 text-xs text-foreground backdrop-blur-sm shadow-sm">
+        <span className="flex items-center gap-1.5 font-medium text-spotify">
+          <SpotifyIcon className="h-3.5 w-3.5 text-spotify" />
           <span>Spotify connected</span>
         </span>
         {connection.displayName && (
@@ -668,9 +691,9 @@ function SpotifyProfileBadge({
         type="button"
         onClick={connect}
         disabled={linking}
-        className="group inline-flex items-center gap-2 rounded-full bg-[#1DB954] px-3.5 py-1.5 text-xs font-bold text-black shadow-sm transition hover:bg-[#1ed760] hover:scale-105 active:scale-95 disabled:opacity-60 disabled:hover:scale-100"
+        className="group inline-flex items-center gap-2 rounded-full bg-spotify px-3.5 py-1.5 text-xs font-bold text-primary-foreground shadow-sm transition hover:scale-105 hover:opacity-95 active:scale-95 disabled:opacity-60 disabled:hover:scale-100"
       >
-        <SpotifyIcon className="h-3.5 w-3.5 fill-black transition group-hover:rotate-12" />
+        <SpotifyIcon className="h-3.5 w-3.5 text-primary-foreground transition group-hover:rotate-12" />
         <span>{linking ? "Connecting to Spotify…" : "Connect Spotify"}</span>
       </button>
       <span className="text-xs text-muted-foreground hidden sm:inline">
