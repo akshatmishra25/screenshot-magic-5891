@@ -12,6 +12,28 @@ export type ShareCardData = {
   profile: { display_name: string | null; username: string; avatar_url: string | null };
 };
 
+export type ProfileShareReviewItem = {
+  album: Album;
+  tier: TierId;
+  body: string | null;
+  likeCount: number;
+};
+
+export type ProfileShareCardData = {
+  profile: {
+    display_name: string | null;
+    username: string;
+    avatar_url: string | null;
+    bio?: string | null;
+  };
+  stats: {
+    reviewsCount: number;
+    likesCount: number;
+    followersCount: number;
+  };
+  topReviews: ProfileShareReviewItem[];
+};
+
 function loadImage(src: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     const img = new Image();
@@ -147,6 +169,69 @@ function drawTierPill(
   return chipH;
 }
 
+function drawAvatar(
+  ctx: CanvasRenderingContext2D,
+  avatarImg: HTMLImageElement | null,
+  displayName: string,
+  x: number,
+  y: number,
+  size: number,
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x + size / 2, y + size / 2, size / 2, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.clip();
+  if (avatarImg) {
+    const scale = Math.max(size / avatarImg.naturalWidth, size / avatarImg.naturalHeight);
+    const w = avatarImg.naturalWidth * scale;
+    const h = avatarImg.naturalHeight * scale;
+    ctx.drawImage(avatarImg, x + (size - w) / 2, y + (size - h) / 2, w, h);
+  } else {
+    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
+    ctx.fillRect(x, y, size, size);
+    ctx.fillStyle = "#f5f5f5";
+    ctx.font = `700 ${Math.round(size * 0.44)}px Manrope, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText((displayName[0] || "L").toUpperCase(), x + size / 2, y + size / 2 + 1);
+    ctx.textBaseline = "alphabetic";
+  }
+  ctx.restore();
+}
+
+function drawCardFrame(ctx: CanvasRenderingContext2D, cardPad: number) {
+  const cardW = W - cardPad * 2;
+  const cardH = H - cardPad * 2;
+  ctx.save();
+  roundRectPath(ctx, cardPad, cardPad, cardW, cardH, 44);
+  ctx.fillStyle = "rgba(18, 18, 20, 0.78)";
+  ctx.fill();
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawWordmark(
+  ctx: CanvasRenderingContext2D,
+  wordmarkImg: HTMLImageElement | null,
+  innerRight: number,
+  centerY: number,
+  fallbackColor: string,
+) {
+  if (wordmarkImg) {
+    const wmH = 42;
+    const wmW = (wordmarkImg.naturalWidth / wordmarkImg.naturalHeight) * wmH;
+    ctx.drawImage(wordmarkImg, innerRight - wmW, centerY - wmH / 2, wmW, wmH);
+  } else {
+    ctx.textAlign = "right";
+    ctx.fillStyle = fallbackColor;
+    ctx.font = "800 30px Manrope, sans-serif";
+    ctx.fillText("LYNIV", innerRight, centerY + 10);
+  }
+}
+
 /** Renders the 1080x1080 share card. Returns null if the card cannot be drawn. */
 export async function renderShareCard(data: ShareCardData): Promise<HTMLCanvasElement | null> {
   const canvas = document.createElement("canvas");
@@ -181,16 +266,7 @@ export async function renderShareCard(data: ShareCardData): Promise<HTMLCanvasEl
 
   // Outer glass card surface for clean framing and generous margins
   const cardPad = 60;
-  const cardW = W - cardPad * 2;
-  const cardH = H - cardPad * 2;
-  ctx.save();
-  roundRectPath(ctx, cardPad, cardPad, cardW, cardH, 44);
-  ctx.fillStyle = "rgba(18, 18, 20, 0.78)";
-  ctx.fill();
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.09)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.restore();
+  drawCardFrame(ctx, cardPad);
 
   const innerX = cardPad + 56;
   const innerRight = W - cardPad - 56;
@@ -207,27 +283,7 @@ export async function renderShareCard(data: ShareCardData): Promise<HTMLCanvasEl
   const avatarSize = 52;
   const name = data.profile.display_name || data.profile.username;
 
-  ctx.save();
-  ctx.beginPath();
-  ctx.arc(innerX + avatarSize / 2, headerY + avatarSize / 2, avatarSize / 2, 0, Math.PI * 2);
-  ctx.closePath();
-  ctx.clip();
-  if (avatarImg) {
-    const scale = Math.max(avatarSize / avatarImg.naturalWidth, avatarSize / avatarImg.naturalHeight);
-    const w = avatarImg.naturalWidth * scale;
-    const h = avatarImg.naturalHeight * scale;
-    ctx.drawImage(avatarImg, innerX + (avatarSize - w) / 2, headerY + (avatarSize - h) / 2, w, h);
-  } else {
-    ctx.fillStyle = "rgba(255, 255, 255, 0.12)";
-    ctx.fillRect(innerX, headerY, avatarSize, avatarSize);
-    ctx.fillStyle = "#f5f5f5";
-    ctx.font = "700 24px Manrope, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText((name[0] || "L").toUpperCase(), innerX + avatarSize / 2, headerY + avatarSize / 2 + 1);
-    ctx.textBaseline = "alphabetic";
-  }
-  ctx.restore();
+  drawAvatar(ctx, avatarImg, name, innerX, headerY, avatarSize);
 
   const textLeft = innerX + avatarSize + 16;
   ctx.textAlign = "left";
@@ -238,16 +294,7 @@ export async function renderShareCard(data: ShareCardData): Promise<HTMLCanvasEl
   ctx.font = "500 20px Manrope, sans-serif";
   ctx.fillText(`@${data.profile.username}`, textLeft, headerY + 49);
 
-  if (wordmarkImg) {
-    const wmH = 42;
-    const wmW = (wordmarkImg.naturalWidth / wordmarkImg.naturalHeight) * wmH;
-    ctx.drawImage(wordmarkImg, innerRight - wmW, headerY + (avatarSize - wmH) / 2, wmW, wmH);
-  } else {
-    ctx.textAlign = "right";
-    ctx.fillStyle = accent;
-    ctx.font = "800 30px Manrope, sans-serif";
-    ctx.fillText("LYNIV", innerRight, headerY + 36);
-  }
+  drawWordmark(ctx, wordmarkImg, innerRight, headerY + avatarSize / 2, accent);
 
   const trimmedBody = data.body?.trim() ?? "";
   const chipLabel = `${tier.emoji}  ${tier.name.toUpperCase()}`;
@@ -362,4 +409,204 @@ export function downloadBlob(blob: Blob, filename: string) {
 export function buildShareCaption(data: ShareCardData): string {
   const tier = tierById(data.tier);
   return `${tier.emoji} ${tier.name}: ${data.album.title} — ${data.album.artist}. Rate the vibe, not the stars. Lyniv`;
+}
+
+/**
+ * Renders a 1080x1080 shareable listener profile card showcasing the user's identity,
+ * engagement stats, and up to 3 top reviews.
+ */
+export async function renderProfileShareCard(data: ProfileShareCardData): Promise<HTMLCanvasElement | null> {
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+
+  try {
+    await document.fonts.ready;
+  } catch {
+    /* fall back to system fonts */
+  }
+
+  const leadReview = data.topReviews[0];
+  const [hueA, hueB] = leadReview?.album.hues ?? [150, 290];
+  const emerald = "#1DB954";
+
+  const bg = ctx.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, `oklch(0.22 0.07 ${hueA})`);
+  bg.addColorStop(0.55, `oklch(0.14 0.04 ${hueB})`);
+  bg.addColorStop(1, "oklch(0.11 0.02 250)");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  const glow = ctx.createRadialGradient(220, 200, 0, 220, 200, 620);
+  glow.addColorStop(0, "oklch(0.72 0.19 150 / 0.20)");
+  glow.addColorStop(1, "transparent");
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, W, H);
+
+  const cardPad = 56;
+  drawCardFrame(ctx, cardPad);
+
+  const innerX = cardPad + 52;
+  const innerRight = W - cardPad - 52;
+  const innerW = innerRight - innerX;
+
+  const reviews = data.topReviews.slice(0, 3);
+  const [avatarImg, wordmarkImg, ...coverImgs] = await Promise.all([
+    data.profile.avatar_url ? loadImage(data.profile.avatar_url) : Promise.resolve(null),
+    loadImage("/lyniv-wordmark.png"),
+    ...reviews.map((r) => (r.album.coverUrl ? loadImage(r.album.coverUrl) : Promise.resolve(null))),
+  ]);
+
+  // Header: Avatar, Display name, @username, stats, and Lyniv wordmark
+  const headerY = cardPad + 48;
+  const avatarSize = 86;
+  const displayName = data.profile.display_name || data.profile.username;
+  drawAvatar(ctx, avatarImg, displayName, innerX, headerY, avatarSize);
+
+  const infoX = innerX + avatarSize + 22;
+  const maxNameW = innerW - avatarSize - 190;
+  ctx.textAlign = "left";
+  ctx.fillStyle = "#f5f5f5";
+  ctx.font = "800 34px Manrope, sans-serif";
+  const nameLine = wrapText(ctx, displayName, maxNameW, 1)[0] ?? displayName;
+  ctx.fillText(nameLine, infoX, headerY + 34);
+
+  ctx.fillStyle = "rgba(245, 245, 245, 0.58)";
+  ctx.font = "500 22px Manrope, sans-serif";
+  ctx.fillText(`@${data.profile.username}`, infoX, headerY + 64);
+
+  ctx.fillStyle = "rgba(245, 245, 245, 0.80)";
+  ctx.font = "600 20px Manrope, sans-serif";
+  const reviewLabel = data.stats.reviewsCount === 1 ? "review" : "reviews";
+  const likeLabel = data.stats.likesCount === 1 ? "like" : "likes";
+  const followerLabel = data.stats.followersCount === 1 ? "follower" : "followers";
+  ctx.fillText(
+    `${data.stats.reviewsCount} ${reviewLabel} · ${data.stats.likesCount} ${likeLabel} · ${data.stats.followersCount} ${followerLabel}`,
+    infoX,
+    headerY + 94,
+  );
+
+  drawWordmark(ctx, wordmarkImg, innerRight, headerY + 26, emerald);
+
+  let cursorY = headerY + 122;
+
+  // Divider + Section Title
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(innerX, cursorY);
+  ctx.lineTo(innerRight, cursorY);
+  ctx.stroke();
+
+  cursorY += 36;
+  ctx.textAlign = "left";
+  ctx.fillStyle = emerald;
+  ctx.font = "800 18px Manrope, sans-serif";
+  ctx.fillText("TOP REVIEWS", innerX, cursorY);
+
+  cursorY += 22;
+
+  if (reviews.length === 0) {
+    ctx.textAlign = "center";
+    ctx.fillStyle = "rgba(245, 245, 245, 0.75)";
+    ctx.font = "600 28px Manrope, sans-serif";
+    ctx.fillText("Tracking albums by vibe on Lyniv", W / 2, cursorY + 180);
+    ctx.fillStyle = "rgba(245, 245, 245, 0.45)";
+    ctx.font = "400 22px Manrope, sans-serif";
+    ctx.fillText("No reviews logged yet.", W / 2, cursorY + 224);
+  } else {
+    const rowGap = 18;
+    const footerReserve = 72;
+    const availableH = H - cardPad - footerReserve - cursorY;
+    const rowH = Math.min(188, Math.floor((availableH - rowGap * (reviews.length - 1)) / Math.max(reviews.length, 1)));
+    const coverSize = Math.min(132, rowH - 32);
+
+    reviews.forEach((item, idx) => {
+      const rowY = cursorY + idx * (rowH + rowGap);
+      const tier = tierById(item.tier);
+      const accent = tierColor(item.tier);
+
+      ctx.save();
+      roundRectPath(ctx, innerX, rowY, innerW, rowH, 24);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.045)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.08)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+
+      const artX = innerX + 20;
+      const artY = rowY + Math.round((rowH - coverSize) / 2);
+      drawCover(ctx, coverImgs[idx] ?? null, artX, artY, coverSize, 16, item.album.hues);
+
+      const contentX = artX + coverSize + 24;
+      const contentW = innerRight - contentX - 24;
+
+      // Album title + artist
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#f5f5f5";
+      ctx.font = "800 24px Manrope, sans-serif";
+      const titleText = wrapText(ctx, item.album.title, contentW - 150, 1)[0] ?? item.album.title;
+      ctx.fillText(titleText, contentX, rowY + 42);
+
+      // Right-aligned like count if > 0
+      if (item.likeCount > 0) {
+        ctx.textAlign = "right";
+        ctx.fillStyle = "rgba(245, 245, 245, 0.65)";
+        ctx.font = "700 18px Manrope, sans-serif";
+        ctx.fillText(`♥ ${item.likeCount}`, innerRight - 22, rowY + 41);
+      }
+
+      ctx.textAlign = "left";
+      ctx.fillStyle = "rgba(245, 245, 245, 0.60)";
+      ctx.font = "500 19px Manrope, sans-serif";
+      const artistLine = wrapText(ctx, `${item.album.artist} · ${item.album.year}`, contentW, 1)[0] ?? item.album.artist;
+      ctx.fillText(artistLine, contentX, rowY + 70);
+
+      // Compact tier tag
+      ctx.fillStyle = accent;
+      ctx.font = "800 17px Manrope, sans-serif";
+      ctx.fillText(`${tier.emoji} ${tier.name.toUpperCase()}`, contentX, rowY + 100);
+
+      // Review excerpt
+      const excerpt = item.body?.trim() ? `“${item.body.trim()}”` : tier.blurb;
+      ctx.fillStyle = "rgba(245, 245, 245, 0.88)";
+      ctx.font = "400 19px Manrope, sans-serif";
+      const excerptLines = wrapText(ctx, excerpt, contentW, rowH >= 170 ? 2 : 1);
+      excerptLines.forEach((line, lineIdx) => {
+        ctx.fillText(line, contentX, rowY + 132 + lineIdx * 26);
+      });
+    });
+  }
+
+  // Footer with direct profile path
+  ctx.textAlign = "center";
+  ctx.fillStyle = "rgba(245, 245, 245, 0.45)";
+  ctx.font = "500 20px Manrope, sans-serif";
+  ctx.fillText(`Rate the vibe, not the stars · lyniv/u/${data.profile.username}`, W / 2, H - cardPad - 26);
+
+  return canvas;
+}
+
+export async function profileShareCardToBlob(data: ProfileShareCardData): Promise<Blob | null> {
+  const canvas = await renderProfileShareCard(data);
+  if (!canvas) return null;
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b), "image/png"));
+}
+
+export function buildProfileShareCaption(
+  data: ProfileShareCardData,
+  profileUrl: string,
+): string {
+  const name = data.profile.display_name || data.profile.username;
+  if (data.topReviews.length === 0) {
+    return `Check out ${name} (@${data.profile.username}) on Lyniv: ${profileUrl}`;
+  }
+  const picks = data.topReviews
+    .slice(0, 3)
+    .map((r) => `${tierById(r.tier).emoji} ${r.album.title} — ${r.album.artist}`)
+    .join(" · ");
+  return `${name} (@${data.profile.username}) on Lyniv — Top reviews: ${picks}\n${profileUrl}`;
 }

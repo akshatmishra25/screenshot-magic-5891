@@ -14,4 +14,12 @@ describe("App routing", () => {
 
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
+
+  it("matches a public profile route at /u/$username without nesting under _authenticated", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+
+    const matches = router.matchRoutes("/u/akshat");
+
+    expect(matches.at(-1)?.routeId).toBe("/u/$username");
+  });
 });

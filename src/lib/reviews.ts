@@ -207,6 +207,30 @@ const TIER_WEIGHTS: Record<ReviewRow["tier"], number> = {
   sonic_pollution: 0,
 };
 
+/**
+ * Compares two reviews by community prominence: likes first, written reviews over bare logs,
+ * then vibe-tier prestige and recency.
+ */
+export function compareTopReviews(a: ReviewRow, b: ReviewRow): number {
+  if (b.likeCount !== a.likeCount) return b.likeCount - a.likeCount;
+  const aHasBody = Boolean(a.body?.trim());
+  const bHasBody = Boolean(b.body?.trim());
+  if (aHasBody !== bHasBody) return bHasBody ? 1 : -1;
+  const tierDiff = (TIER_WEIGHTS[b.tier] ?? 0) - (TIER_WEIGHTS[a.tier] ?? 0);
+  if (tierDiff !== 0) return tierDiff;
+  return Date.parse(b.created_at) - Date.parse(a.created_at);
+}
+
+/** Returns reviews sorted from highest community prominence down. */
+export function sortTopReviews(reviews: ReviewRow[]): ReviewRow[] {
+  return [...reviews].sort(compareTopReviews);
+}
+
+/** Selects the top N reviews to highlight when sharing a listener's profile. */
+export function selectTopProfileReviews(reviews: ReviewRow[], limit = 3): ReviewRow[] {
+  return sortTopReviews(reviews).slice(0, limit);
+}
+
 /** Returns top album IDs ranked across Lyniv by vibe-tier score and review volume. */
 export async function topCommunityAlbumIds(limit = 10): Promise<string[]> {
   const { data, error } = await supabase

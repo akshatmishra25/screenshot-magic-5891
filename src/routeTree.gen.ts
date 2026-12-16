@@ -10,22 +10,17 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
-import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as DiscoverRouteImport } from './routes/discover'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as AlbumIdRouteImport } from './routes/album.$id'
-import { Route as AuthenticatedUUsernameRouteImport } from './routes/_authenticated/u.$username'
+import { Route as UUsernameRouteImport } from './routes/u.$username'
 import { Route as ApiPublicSpotifyCallbackRouteImport } from './routes/api/public/spotify-callback'
 import { Route as ApiPublicSpotifyTokenRouteImport } from './routes/api/public/spotify-token'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
-  id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthRoute = AuthRouteImport.update({
@@ -48,10 +43,10 @@ const AlbumIdRoute = AlbumIdRouteImport.update({
   path: '/album/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedUUsernameRoute = AuthenticatedUUsernameRouteImport.update({
+const UUsernameRoute = UUsernameRouteImport.update({
   id: '/u/$username',
   path: '/u/$username',
-  getParentRoute: () => AuthenticatedRouteRoute,
+  getParentRoute: () => rootRouteImport,
 } as any)
 const ApiPublicSpotifyCallbackRoute =
   ApiPublicSpotifyCallbackRouteImport.update({
@@ -71,7 +66,7 @@ export interface FileRoutesByFullPath {
   '/discover': typeof DiscoverRoute
   '/search': typeof SearchRoute
   '/album/$id': typeof AlbumIdRoute
-  '/u/$username': typeof AuthenticatedUUsernameRoute
+  '/u/$username': typeof UUsernameRoute
   '/api/public/spotify-callback': typeof ApiPublicSpotifyCallbackRoute
   '/api/public/spotify-token': typeof ApiPublicSpotifyTokenRoute
 }
@@ -81,19 +76,18 @@ export interface FileRoutesByTo {
   '/discover': typeof DiscoverRoute
   '/search': typeof SearchRoute
   '/album/$id': typeof AlbumIdRoute
-  '/u/$username': typeof AuthenticatedUUsernameRoute
+  '/u/$username': typeof UUsernameRoute
   '/api/public/spotify-callback': typeof ApiPublicSpotifyCallbackRoute
   '/api/public/spotify-token': typeof ApiPublicSpotifyTokenRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/discover': typeof DiscoverRoute
   '/search': typeof SearchRoute
   '/album/$id': typeof AlbumIdRoute
-  '/_authenticated/u/$username': typeof AuthenticatedUUsernameRoute
+  '/u/$username': typeof UUsernameRoute
   '/api/public/spotify-callback': typeof ApiPublicSpotifyCallbackRoute
   '/api/public/spotify-token': typeof ApiPublicSpotifyTokenRoute
 }
@@ -121,23 +115,22 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
-    | '/_authenticated'
     | '/auth'
     | '/discover'
     | '/search'
     | '/album/$id'
-    | '/_authenticated/u/$username'
+    | '/u/$username'
     | '/api/public/spotify-callback'
     | '/api/public/spotify-token'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   AuthRoute: typeof AuthRoute
   DiscoverRoute: typeof DiscoverRoute
   SearchRoute: typeof SearchRoute
   AlbumIdRoute: typeof AlbumIdRoute
+  UUsernameRoute: typeof UUsernameRoute
   ApiPublicSpotifyCallbackRoute: typeof ApiPublicSpotifyCallbackRoute
   ApiPublicSpotifyTokenRoute: typeof ApiPublicSpotifyTokenRoute
 }
@@ -149,13 +142,6 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/_authenticated': {
-      id: '/_authenticated'
-      path: ''
-      fullPath: '/'
-      preLoaderRoute: typeof AuthenticatedRouteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/auth': {
@@ -186,12 +172,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AlbumIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/u/$username': {
-      id: '/_authenticated/u/$username'
+    '/u/$username': {
+      id: '/u/$username'
       path: '/u/$username'
       fullPath: '/u/$username'
-      preLoaderRoute: typeof AuthenticatedUUsernameRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
+      preLoaderRoute: typeof UUsernameRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/api/public/spotify-callback': {
       id: '/api/public/spotify-callback'
@@ -210,24 +196,13 @@ declare module '@tanstack/react-router' {
   }
 }
 
-interface AuthenticatedRouteRouteChildren {
-  AuthenticatedUUsernameRoute: typeof AuthenticatedUUsernameRoute
-}
-
-const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
-  AuthenticatedUUsernameRoute: AuthenticatedUUsernameRoute,
-}
-
-const AuthenticatedRouteRouteWithChildren =
-  AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
-
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   AuthRoute: AuthRoute,
   DiscoverRoute: DiscoverRoute,
   SearchRoute: SearchRoute,
   AlbumIdRoute: AlbumIdRoute,
+  UUsernameRoute: UUsernameRoute,
   ApiPublicSpotifyCallbackRoute: ApiPublicSpotifyCallbackRoute,
   ApiPublicSpotifyTokenRoute: ApiPublicSpotifyTokenRoute,
 }
