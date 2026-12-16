@@ -30,9 +30,14 @@ export const Route = createFileRoute("/album/$id")({
 
 function AlbumPage() {
   const { id } = Route.useParams();
+  const { session } = useAuth();
+  const viewerId = session?.user.id ?? null;
   const [shareData, setShareData] = useState<ShareCardData | null>(null);
   const album = useQuery({ queryKey: ["album", id], queryFn: () => musicSource.getAlbum(id) });
-  const reviews = useQuery({ queryKey: ["reviews", "album", id], queryFn: () => albumReviews(id) });
+  const reviews = useQuery({
+    queryKey: ["reviews", "album", id, viewerId ?? "guest"],
+    queryFn: () => albumReviews(id, viewerId),
+  });
 
   if (album.isLoading) return <AppShell><div className="p-10 text-muted-foreground">Loading…</div></AppShell>;
   const a = album.data;

@@ -1,5 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
 
+export type ReviewProfile = {
+  username: string;
+  display_name: string | null;
+  avatar_url: string | null;
+};
+
 export type ReviewRow = {
   id: string;
   user_id: string;
@@ -7,34 +13,189 @@ export type ReviewRow = {
   tier: "holy_grail" | "active_rotation" | "lofi_beats" | "sonic_pollution";
   body: string | null;
   created_at: string;
-  profiles: { username: string; display_name: string | null; avatar_url: string | null } | null;
+  profiles: ReviewProfile | null;
+  likeCount: number;
+  likedByMe: boolean;
+  commentCount: number;
 };
 
-const SELECT = "*, profiles(username, display_name, avatar_url)";
+export type ReviewCommentRow = {
+  id: string;
+  review_id: string;
+  user_id: string;
+  parent_id: string | null;
+  body: string;
+  created_at: string;
+  profiles: ReviewProfile | null;
+};
 
-export async function recentReviews(limit = 20, excludeUserId?: string | null) {
-  let query = supabase
-    .from("reviews")
-    .select(SELECT)
-    .order("created_at", { ascending: false })
-    .limit(limit);
-  // Signed-in users shouldn't see their own reviews in the community feed.
-  if (excludeUserId) query = query.neq("user_id", excludeUserId);
-  const { data, error } = await query;
-  if (error) throw error;
-  return data as unknown as ReviewRow[];
+export type ReviewCommentNode = ReviewCommentRow & {
+  replies: ReviewCommentNode[];
+};
+
+type RawReviewRow = Omit<ReviewRow, "likeCount" | "likedByMe" | "commentCount"> & {
+  review_likes?: Array<{ user_id: string }> | null;
+  review_comments?: Array<{ count: number }> | null;
+};
+
+const BASE_SELECT = "*, profiles(username, display_name, avatar_url)";
+const ENGAGEMENT_SELECT = `${BASE_SELECT}, review_likes(user_id), review_comments(count)`;
+
+function mapReviewRows(rows: RawReviewRow[], viewerUserId?: string | null): ReviewRow[] {
+  return rows.map(({ review_likes, review_comments, ...rest }) => {
+    const likes = Array.isArray(review_likes) ? review_likes : [];
+    const commentCount = Array.isArray(review_comments) ? (review_comments[0]?.count ?? 0) : 0;
+    return {
+      ...rest,
+      likeCount: likes.length,
+      likedByMe: Boolean(viewerUserId && likes.some((like) => like.user_id === viewerUserId)),
+      commentCount,
+    };
+  });
 }
 
-export async function albumReviews(albumId: string) {
-  const { data, error } = await supabase.from("reviews").select(SELECT).eq("album_id", albumId).order("created_at", { ascending: false });
-  if (error) throw error;
-  return data as unknown as ReviewRow[];
+async function runReviewQuery(
+  buildQuery: (select: string) => PromiseLike<{ data: unknown; error: { message: string } | null }>,
+  viewerUserId?: string | null,
+): Promise<ReviewRow[]> {
+  const { data, error } = await buildQuery(ENGAGEMENT_SELECT);
+  if (!error) {
+    return mapReviewRows((data ?? []) as RawReviewRow[], viewerUserId);
+  }
+  // Gracefully fall back if review_likes / review_comments migration hasn't been applied yet.
+  if (error.message.includes("review_likes") || error.message.includes("review_comments")) {
+    const fallback = await buildQuery(BASE_SELECT);
+    if (fallback.error) throw fallback.error;
+    return mapReviewRows((fallback.data ?? []) as RawReviewRow[], viewerUserId);
+  }
+  throw error;
 }
 
-export async function userReviews(userId: string) {
-  const { data, error } = await supabase.from("reviews").select(SELECT).eq("user_id", userId).order("created_at", { ascending: false });
+export async function recentReviews(limit = 20, excludeUserId?: string | null, viewerUserId: string | null = excludeUserId ?? null) {
+  return runReviewQuery((select) => {
+    let query = supabase
+      .from("reviews")
+      .select(select)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    // Signed-in users shouldn't see their own reviews in the community feed.
+    if (excludeUserId) query = query.neq("user_id", excludeUserId);
+    return query;
+  }, viewerUserId);
+}
+
+export async function albumReviews(albumId: string, viewerUserId?: string | null) {
+  return runReviewQuery(
+    (select) =>
+      supabase
+        .from("reviews")
+        .select(select)
+        .eq("album_id", albumId)
+        .order("created_at", { ascending: false }),
+    viewerUserId,
+  );
+}
+
+export async function userReviews(userId: string, viewerUserId?: string | null) {
+  return runReviewQuery(
+    (select) =>
+      supabase
+        .from("reviews")
+        .select(select)
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false }),
+    viewerUserId,
+  );
+}
+
+export async function toggleReviewLike(input: {
+  reviewId: string;
+  userId: string;
+  currentlyLiked: boolean;
+}): Promise<boolean> {
+  if (input.currentlyLiked) {
+    const { error } = await supabase
+      .from("review_likes")
+      .delete()
+      .eq("review_id", input.reviewId)
+      .eq("user_id", input.userId);
+    if (error) throw error;
+    return false;
+  }
+
+  const { error } = await supabase
+    .from("review_likes")
+    .upsert(
+      { review_id: input.reviewId, user_id: input.userId },
+      { onConflict: "review_id,user_id" },
+    );
   if (error) throw error;
-  return data as unknown as ReviewRow[];
+  return true;
+}
+
+const COMMENT_SELECT = "id, review_id, user_id, parent_id, body, created_at, profiles(username, display_name, avatar_url)";
+
+export async function fetchReviewComments(reviewId: string): Promise<ReviewCommentRow[]> {
+  const { data, error } = await supabase
+    .from("review_comments")
+    .select(COMMENT_SELECT)
+    .eq("review_id", reviewId)
+    .order("created_at", { ascending: true });
+  if (error) throw error;
+  return (data ?? []) as unknown as ReviewCommentRow[];
+}
+
+export async function createReviewComment(input: {
+  reviewId: string;
+  userId: string;
+  body: string;
+  parentId?: string | null;
+}): Promise<ReviewCommentRow> {
+  const trimmed = input.body.trim();
+  if (!trimmed) throw new Error("Write a comment before posting.");
+  const { data, error } = await supabase
+    .from("review_comments")
+    .insert({
+      review_id: input.reviewId,
+      user_id: input.userId,
+      parent_id: input.parentId ?? null,
+      body: trimmed.slice(0, 500),
+    })
+    .select(COMMENT_SELECT)
+    .single();
+  if (error) throw error;
+  return data as unknown as ReviewCommentRow;
+}
+
+export async function deleteReviewComment(commentId: string): Promise<void> {
+  const { error } = await supabase
+    .from("review_comments")
+    .delete()
+    .eq("id", commentId);
+  if (error) throw error;
+}
+
+/** Builds a chronological nested reply tree from flat comment rows. */
+export function buildCommentTree(comments: ReviewCommentRow[]): ReviewCommentNode[] {
+  const nodes = new Map<string, ReviewCommentNode>();
+  const roots: ReviewCommentNode[] = [];
+
+  for (const comment of comments) {
+    nodes.set(comment.id, { ...comment, replies: [] });
+  }
+
+  for (const comment of comments) {
+    const node = nodes.get(comment.id);
+    if (!node) continue;
+    const parent = comment.parent_id ? nodes.get(comment.parent_id) : undefined;
+    if (parent) {
+      parent.replies.push(node);
+    } else {
+      roots.push(node);
+    }
+  }
+
+  return roots;
 }
 
 const TIER_WEIGHTS: Record<ReviewRow["tier"], number> = {
