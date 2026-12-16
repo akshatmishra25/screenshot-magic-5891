@@ -1,15 +1,31 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
+import { formatDistanceToNow } from "date-fns";
+import {
+  Calendar,
+  ChevronDown,
+  LayoutGrid,
+  List,
+  Search,
+  Share2,
+  SquarePen,
+  UserCheck,
+  UserPlus,
+  Users,
+  X,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Share2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { getFollowStats, toggleFollow } from "@/lib/follows";
 import { userReviews, type ReviewRow } from "@/lib/reviews";
 import { musicSource, getAlbumSync, type Album } from "@/lib/albums";
 import { TIERS, type TierId } from "@/lib/tiers";
 import { AlbumCard } from "@/components/AlbumCard";
+import { FollowListDialog } from "@/components/FollowListDialog";
+import { ProfileReviewListItem } from "@/components/ProfileReviewListItem";
 import { ShareReviewDialog } from "@/components/ShareReviewDialog";
 import type { ShareCardData } from "@/lib/share-card";
 import { SPOTIFY_BUSINESS_TIER } from "@/lib/feature-flags";
@@ -43,9 +59,7 @@ function ReviewAlbumCard({ review, onShare }: { review: ReviewRow; onShare?: ((r
   });
 
   if (isLoading) {
-    return (
-      <div className="aspect-square w-full animate-pulse rounded-lg bg-muted/60" />
-    );
+    return <div className="aspect-square w-full animate-pulse rounded-lg bg-muted/60" />;
   }
 
   if (!album) return null;
@@ -74,7 +88,9 @@ function ReviewAlbumCard({ review, onShare }: { review: ReviewRow; onShare?: ((r
 function ProfilePage() {
   const { username } = Route.useParams();
   const { session } = useAuth();
+  const viewerId = session?.user.id ?? null;
   const queryClient = useQueryClient();
+
   const profile = useQuery({
     queryKey: ["profile", username],
     queryFn: async () => {
@@ -83,16 +99,69 @@ function ProfilePage() {
     },
   });
   const p = profile.data;
-  const isMe = session?.user.id === p?.id;
+  const isMe = Boolean(viewerId && p?.id && viewerId === p.id);
+
   const getStatus = useServerFn(getSpotifyLinkStatus);
   const spotifyConnection = useQuery({
-    queryKey: ["spotify-connection", session?.user.id],
+    queryKey: ["spotify-connection", viewerId],
     queryFn: () => getStatus(),
-    enabled: SPOTIFY_BUSINESS_TIER && Boolean(session?.user.id && isMe),
+    enabled: SPOTIFY_BUSINESS_TIER && Boolean(viewerId && isMe),
   });
-  const reviews = useQuery({ queryKey: ["reviews", "user", p?.id], enabled: !!p, queryFn: () => userReviews(p!.id) });
-  const [tab, setTab] = useState<TierId>("holy_grail");
+
+  const reviews = useQuery({
+    queryKey: ["reviews", "user", p?.id, viewerId ?? "guest"],
+    enabled: !!p,
+    queryFn: () => userReviews(p!.id, viewerId),
+  });
+
+  const followStats = useQuery({
+    queryKey: ["follow-stats", p?.id, viewerId ?? "guest"],
+    enabled: !!p,
+    queryFn: () => getFollowStats(p!.id, viewerId),
+  });
+
+  const [optimisticFollow, setOptimisticFollow] = useState<{ following: boolean; followersCount: number } | null>(null);
+  useEffect(() => {
+    setOptimisticFollow(null);
+  }, [followStats.data?.isFollowing, followStats.data?.followersCount]);
+
+  const followMutation = useMutation({
+    mutationFn: async (currentlyFollowing: boolean) => {
+      if (!viewerId || !p) throw new Error("Sign in to follow users.");
+      return toggleFollow({
+        followerId: viewerId,
+        followingId: p.id,
+        currentlyFollowing,
+      });
+    },
+    onMutate: (currentlyFollowing) => {
+      const nextFollowing = !currentlyFollowing;
+      const baseFollowers = optimisticFollow
+        ? optimisticFollow.followersCount
+        : (followStats.data?.followersCount ?? 0);
+      setOptimisticFollow({
+        following: nextFollowing,
+        followersCount: Math.max(0, baseFollowers + (nextFollowing ? 1 : -1)),
+      });
+    },
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["follow-stats", p?.id] });
+      await queryClient.invalidateQueries({ queryKey: ["follow-list", p?.id] });
+    },
+    onError: (err: Error) => {
+      setOptimisticFollow(null);
+      toast.error(err.message || "Could not update follow status.");
+    },
+  });
+
+  const [section, setSection] = useState<"reviews" | "tiers">("reviews");
+  const [tierFilter, setTierFilter] = useState<TierId | "all">("all");
+  const [viewMode, setViewMode] = useState<"list" | "grid">("list");
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [tierTab, setTierTab] = useState<TierId>("holy_grail");
   const [editing, setEditing] = useState(false);
+  const [followDialogKind, setFollowDialogKind] = useState<"followers" | "following" | null>(null);
   const [shareData, setShareData] = useState<ShareCardData | null>(null);
 
   useEffect(() => {
@@ -120,92 +189,318 @@ function ProfilePage() {
 
   if (profile.isLoading) return <div className="p-10 text-muted-foreground">Loading…</div>;
   if (!p) return <div className="p-10">User not found.</div>;
+
   const name = p.display_name || p.username;
   const list = reviews.data ?? [];
-  const activeList = list.filter((r) => r.tier === tab);
+  const totalLikes = list.reduce((sum, r) => sum + r.likeCount, 0);
+  const followersCount = optimisticFollow
+    ? optimisticFollow.followersCount
+    : (followStats.data?.followersCount ?? 0);
+  const followingCount = followStats.data?.followingCount ?? 0;
+  const isFollowing = optimisticFollow
+    ? optimisticFollow.following
+    : (followStats.data?.isFollowing ?? false);
+  const joinedLabel =
+    p.created_at && !Number.isNaN(Date.parse(p.created_at))
+      ? formatDistanceToNow(new Date(p.created_at), { addSuffix: true })
+      : "recently";
+
+  const normalizedSearch = searchText.trim().toLowerCase();
+  const filteredReviews = list.filter((r) => {
+    if (tierFilter !== "all" && r.tier !== tierFilter) return false;
+    if (!normalizedSearch) return true;
+    const cachedAlbum = queryClient.getQueryData<Album>(["album", r.album_id]) ?? getAlbumSync(r.album_id);
+    const haystack = [r.body ?? "", cachedAlbum?.title ?? "", cachedAlbum?.artist ?? ""].join(" ").toLowerCase();
+    return haystack.includes(normalizedSearch);
+  });
+
+  const activeTierList = list.filter((r) => r.tier === tierTab);
+
+  const openShare = isMe
+    ? (review: ReviewRow, album: Album) => {
+        setShareData({
+          album,
+          tier: review.tier,
+          body: review.body,
+          profile: { display_name: p.display_name, username: p.username, avatar_url: p.avatar_url },
+        });
+      }
+    : undefined;
 
   return (
-    <div>
-      <div className="bg-hero px-4 pb-8 pt-10 md:px-10">
-        <div className="flex flex-col gap-6 md:flex-row md:items-end">
+    <div className="mx-auto max-w-4xl">
+      <div className="bg-hero px-4 pb-6 pt-8 md:px-10">
+        <div className="flex items-center gap-6 sm:gap-10">
           {p.avatar_url ? (
-            <img src={p.avatar_url} alt={name} className="h-36 w-36 rounded-full object-cover shadow-card" />
+            <img src={p.avatar_url} alt={name} className="h-20 w-20 shrink-0 rounded-full object-cover shadow-card sm:h-28 sm:w-28" />
           ) : (
-            <div className="flex h-36 w-36 items-center justify-center rounded-full bg-elevated font-display text-5xl font-bold shadow-card">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-full bg-elevated font-display text-3xl font-bold shadow-card sm:h-28 sm:w-28 sm:text-4xl">
               {name[0]?.toUpperCase()}
             </div>
           )}
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-bold uppercase tracking-widest">Profile</p>
-            <h1 className="mt-1 text-4xl font-bold md:text-6xl">{name}</h1>
-            <p className="mt-1 text-sm text-muted-foreground">
-              @{p.username} · <span className="font-bold text-foreground">{list.length}</span> albums logged
-            </p>
-            {SPOTIFY_BUSINESS_TIER && isMe && (
-              <SpotifyProfileBadge
-                connection={spotifyConnection.data}
-                isLoading={spotifyConnection.isLoading}
-              />
-            )}
-            {p.bio && <p className="mt-3 max-w-xl text-sm">{p.bio}</p>}
+
+          <div className="grid flex-1 grid-cols-2 gap-4 text-center sm:max-w-xs">
+            <div>
+              <p className="font-display text-2xl font-bold text-foreground sm:text-3xl">{list.length}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Reviews<br className="sm:hidden" /> Posted</p>
+            </div>
+            <div>
+              <p className="font-display text-2xl font-bold text-foreground sm:text-3xl">{totalLikes}</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">Likes<br className="sm:hidden" /> Received</p>
+            </div>
           </div>
-          {isMe && (
+        </div>
+
+        <div className="mt-5">
+          <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{name}</h1>
+          <p className="text-sm text-muted-foreground">@{p.username}</p>
+
+          <div className="mt-3 flex flex-wrap items-center gap-1.5 text-sm text-foreground/90">
+            <Users className="h-4 w-4 text-muted-foreground" />
             <button
-              onClick={() => setEditing((v) => !v)}
-              className="self-start rounded-full border px-4 py-2 text-sm font-bold hover:border-foreground md:self-end"
+              type="button"
+              onClick={() => setFollowDialogKind("followers")}
+              className="font-semibold hover:underline"
             >
-              {editing ? "Close" : "Edit profile"}
+              {followersCount} <span className="font-normal text-muted-foreground">{followersCount === 1 ? "Follower" : "Followers"}</span>
+            </button>
+            <span className="text-muted-foreground">·</span>
+            <button
+              type="button"
+              onClick={() => setFollowDialogKind("following")}
+              className="font-semibold hover:underline"
+            >
+              {followingCount} <span className="font-normal text-muted-foreground">Following</span>
+            </button>
+          </div>
+
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Calendar className="h-3.5 w-3.5" />
+            <span>Joined {joinedLabel}</span>
+          </p>
+
+          {p.bio && <p className="mt-3 max-w-xl text-sm text-foreground/90">{p.bio}</p>}
+
+          {SPOTIFY_BUSINESS_TIER && isMe && (
+            <SpotifyProfileBadge
+              connection={spotifyConnection.data}
+              isLoading={spotifyConnection.isLoading}
+            />
+          )}
+        </div>
+
+        <div className="mt-5">
+          {isMe ? (
+            <button
+              type="button"
+              onClick={() => setEditing((v) => !v)}
+              className="w-full max-w-xl cursor-pointer rounded-xl border border-border bg-elevated/70 py-2.5 text-sm font-bold text-foreground transition hover:bg-elevated"
+            >
+              {editing ? "Close Editor" : "Edit Profile"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={followMutation.isPending || followStats.isLoading}
+              onClick={() => {
+                if (!viewerId) {
+                  toast.message("Sign in to follow users");
+                  return;
+                }
+                followMutation.mutate(isFollowing);
+              }}
+              className={cn(
+                "inline-flex w-full max-w-xl cursor-pointer items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-60",
+                isFollowing
+                  ? "border border-border bg-elevated/70 text-foreground hover:border-destructive/50 hover:text-destructive"
+                  : "bg-primary text-primary-foreground hover:opacity-95",
+              )}
+            >
+              {isFollowing ? <UserCheck className="h-4 w-4" /> : <UserPlus className="h-4 w-4" />}
+              <span>{isFollowing ? "Following" : "Follow"}</span>
             </button>
           )}
         </div>
+
         {isMe && editing && <EditProfile profile={p} onDone={() => setEditing(false)} />}
       </div>
 
-      <div className="px-4 md:px-10">
-        <div className="scrollbar-none flex gap-2 overflow-x-auto pb-2">
-          {TIERS.map((t) => {
-            const n = list.filter((r) => r.tier === t.id).length;
-            return (
-              <button
-                key={t.id}
-                onClick={() => setTab(t.id)}
-                className={cn(
-                  "shrink-0 rounded-full px-4 py-2 text-sm font-bold transition",
-                  tab === t.id ? `${t.bg} text-primary-foreground` : "bg-elevated text-foreground hover:bg-muted"
-                )}
-              >
-                {t.emoji} {t.name} <span className="opacity-70">{n}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          {activeList.map((r) => (
-            <ReviewAlbumCard
-              key={r.id}
-              review={r}
-              onShare={
-                isMe
-                  ? (review, album) => {
-                      if (!p) return;
-                      setShareData({
-                        album,
-                        tier: review.tier,
-                        body: review.body,
-                        profile: { display_name: p.display_name, username: p.username, avatar_url: p.avatar_url },
-                      });
-                    }
-                  : undefined
-              }
-            />
-          ))}
-        </div>
-
-        {activeList.length === 0 && (
-          <p className="mt-6 text-sm text-muted-foreground">Nothing in this tier yet.</p>
-        )}
+      {/* Primary Profile Tabs */}
+      <div className="grid grid-cols-2 border-b border-border px-4 md:px-10">
+        <button
+          type="button"
+          onClick={() => setSection("reviews")}
+          aria-label="Reviews"
+          className={cn(
+            "flex items-center justify-center gap-2 border-b-2 py-3 text-sm font-semibold transition-colors",
+            section === "reviews"
+              ? "border-foreground text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <SquarePen className="h-4 w-4" />
+          <span>Reviews</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setSection("tiers")}
+          aria-label="Vibe Tiers"
+          className={cn(
+            "flex items-center justify-center gap-2 border-b-2 py-3 text-sm font-semibold transition-colors",
+            section === "tiers"
+              ? "border-foreground text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          <LayoutGrid className="h-4 w-4" />
+          <span>Vibe Tiers</span>
+        </button>
       </div>
+
+      {section === "reviews" ? (
+        <div className="px-4 py-4 md:px-10">
+          {/* Controls bar: Filter + View Mode + Search */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <select
+                  aria-label="Filter reviews by tier"
+                  value={tierFilter}
+                  onChange={(e) => setTierFilter(e.target.value as TierId | "all")}
+                  className="appearance-none rounded-full border border-border bg-elevated py-1.5 pl-3.5 pr-8 text-xs font-semibold text-foreground outline-none ring-primary focus:ring-2"
+                >
+                  <option value="all">All Reviews</option>
+                  {TIERS.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.emoji} {t.name}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              </div>
+
+              <div className="inline-flex items-center rounded-full border border-border bg-elevated p-0.5">
+                <button
+                  type="button"
+                  onClick={() => setViewMode("list")}
+                  aria-label="List view"
+                  aria-pressed={viewMode === "list"}
+                  className={cn(
+                    "rounded-full p-1.5 transition-colors",
+                    viewMode === "list" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <List className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode("grid")}
+                  aria-label="Grid view"
+                  aria-pressed={viewMode === "grid"}
+                  className={cn(
+                    "rounded-full p-1.5 transition-colors",
+                    viewMode === "grid" ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  <LayoutGrid className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => {
+                setSearchOpen((prev) => {
+                  if (prev) setSearchText("");
+                  return !prev;
+                });
+              }}
+              aria-label="Search reviews"
+              className={cn(
+                "flex h-8 w-8 items-center justify-center rounded-full border border-border bg-elevated text-muted-foreground transition hover:text-foreground",
+                searchOpen && "border-primary text-foreground",
+              )}
+            >
+              {searchOpen ? <X className="h-3.5 w-3.5" /> : <Search className="h-3.5 w-3.5" />}
+            </button>
+          </div>
+
+          {searchOpen && (
+            <div className="mt-3">
+              <input
+                type="search"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder="Filter reviews by album, artist, or note…"
+                autoFocus
+                className="w-full rounded-full border border-border bg-elevated px-4 py-2 text-sm outline-none ring-primary focus:ring-2"
+              />
+            </div>
+          )}
+
+          {viewMode === "list" ? (
+            <div className="mt-4 space-y-3">
+              {filteredReviews.map((r) => (
+                <ProfileReviewListItem key={r.id} review={r} onShare={openShare} />
+              ))}
+            </div>
+          ) : (
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+              {filteredReviews.map((r) => (
+                <ReviewAlbumCard key={r.id} review={r} onShare={openShare} />
+              ))}
+            </div>
+          )}
+
+          {filteredReviews.length === 0 && (
+            <p className="mt-8 text-center text-sm text-muted-foreground">
+              {list.length === 0 ? "No reviews posted yet." : "No reviews match your filter."}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="px-4 py-4 md:px-10">
+          <div className="scrollbar-none flex gap-2 overflow-x-auto pb-2">
+            {TIERS.map((t) => {
+              const n = list.filter((r) => r.tier === t.id).length;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTierTab(t.id)}
+                  className={cn(
+                    "shrink-0 rounded-full px-4 py-2 text-sm font-bold transition",
+                    tierTab === t.id ? `${t.bg} text-primary-foreground` : "bg-elevated text-foreground hover:bg-muted",
+                  )}
+                >
+                  {t.emoji} {t.name} <span className="opacity-70">{n}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {activeTierList.map((r) => (
+              <ReviewAlbumCard key={r.id} review={r} onShare={openShare} />
+            ))}
+          </div>
+
+          {activeTierList.length === 0 && (
+            <p className="mt-6 text-sm text-muted-foreground">Nothing in this tier yet.</p>
+          )}
+        </div>
+      )}
+
+      {followDialogKind && (
+        <FollowListDialog
+          profileId={p.id}
+          profileName={name}
+          kind={followDialogKind}
+          open={followDialogKind !== null}
+          onOpenChange={(open) => {
+            if (!open) setFollowDialogKind(null);
+          }}
+        />
+      )}
 
       <ShareReviewDialog open={shareData !== null} onOpenChange={(o) => { if (!o) setShareData(null); }} data={shareData} />
     </div>

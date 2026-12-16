@@ -89,6 +89,11 @@
     font-family: var(--font-display);
     letter-spacing: -0.02em;
   }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  select:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 @utility bg-hero {
