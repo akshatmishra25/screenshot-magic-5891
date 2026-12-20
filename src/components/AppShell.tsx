@@ -83,7 +83,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
       </aside>
 
-      <main className="min-w-0 flex-1 pb-24 md:pb-10">{children}</main>
+      <main className="min-w-0 flex-1 overflow-x-clip pb-24 md:pb-10">{children}</main>
 
       <nav className="fixed inset-x-0 bottom-0 z-40 flex justify-around border-t bg-card/95 py-2 backdrop-blur md:hidden">
         {[

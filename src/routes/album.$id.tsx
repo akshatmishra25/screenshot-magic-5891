@@ -45,8 +45,8 @@ function AlbumPage() {
       <AppShell>
         <div className="px-4 pb-8 pt-10 md:px-10">
           <div className="flex flex-col gap-6 md:flex-row md:items-end">
-            <div className="aspect-square w-56 shrink-0 animate-pulse rounded-md bg-card md:w-64" />
-            <div className="flex-1 space-y-3">
+            <div className="mx-auto aspect-square w-56 shrink-0 animate-pulse rounded-md bg-card md:mx-0 md:w-64" />
+            <div className="min-w-0 flex-1 space-y-3">
               <div className="h-3 w-28 animate-pulse rounded bg-card" />
               <div className="h-12 w-72 max-w-full animate-pulse rounded bg-card" />
               <div className="h-4 w-44 animate-pulse rounded bg-card" />
@@ -87,31 +87,31 @@ function AlbumPage() {
 
   return (
     <AppShell>
-      <div>
+      <div className="min-w-0 overflow-x-clip">
         <div className="relative overflow-hidden" style={{ background: `linear-gradient(180deg, oklch(0.4 0.12 ${a.hues[0]}), transparent)` }}>
           <div className="flex flex-col gap-6 px-4 pb-8 pt-10 md:flex-row md:items-end md:px-10">
-            <div className="w-56 shrink-0 shadow-card md:w-64"><AlbumCover album={a} large priority /></div>
-            <div>
+            <div className="mx-auto w-56 shrink-0 shadow-card md:mx-0 md:w-64"><AlbumCover album={a} large priority /></div>
+            <div className="min-w-0 flex-1">
               <p className="text-xs font-bold uppercase tracking-widest">{a.genre} · Album</p>
-              <h1 className="mt-2 text-4xl font-bold md:text-6xl">{a.title}</h1>
+              <h1 className="mt-2 break-words text-4xl font-bold md:text-6xl">{a.title}</h1>
               <p className="mt-3 text-sm tabular-nums"><span className="font-bold">{a.artist}</span> · {a.year} · {a.tracks.length} songs</p>
             </div>
           </div>
         </div>
 
-        <div className="grid gap-10 px-4 md:px-10 lg:grid-cols-[1fr_380px]">
-          <div className="order-2 lg:order-1">
+        <div className="grid min-w-0 gap-10 px-4 md:px-10 lg:grid-cols-[minmax(0,1fr)_380px]">
+          <div className="order-2 min-w-0 lg:order-1">
             <h2 className="mb-3 text-xl font-bold">Tracklist</h2>
-            <ol>
+            <ol className="min-w-0">
               {a.tracks.map((t, i) => (
-                <li key={t} className="flex items-center gap-4 rounded-md px-3 py-2 text-sm transition-colors hover:bg-card">
-                  <span className="w-5 text-right tabular-nums text-muted-foreground">{i + 1}</span>
-                  <span className="flex-1 truncate">{t}</span>
+                <li key={`${i}-${t}`} className="flex min-w-0 items-baseline gap-4 rounded-md px-3 py-2 text-sm transition-colors hover:bg-card">
+                  <span className="w-5 shrink-0 text-right tabular-nums text-muted-foreground">{i + 1}</span>
+                  <span className="min-w-0 flex-1 break-words leading-snug">{t}</span>
                 </li>
               ))}
             </ol>
           </div>
-          <div className="order-1 space-y-6 lg:order-2">
+          <div className="order-1 min-w-0 space-y-6 lg:order-2">
             <VoteWidget albumId={a.id} />
             {total > 0 && (
               <div className="rounded-xl bg-card p-4">
@@ -148,7 +148,7 @@ function AlbumPage() {
             </div>
           ) : (
             <>
-              <div className="grid gap-3 md:grid-cols-2">
+              <div className="grid min-w-0 gap-3 md:grid-cols-2 [&>*]:min-w-0">
                 {reviews.data?.map((r) => (
                   <ReviewCard
                     key={r.id}
