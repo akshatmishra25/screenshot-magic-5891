@@ -9,7 +9,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { AlbumCover } from "@/components/AlbumCover";
 import { ReviewCard } from "@/components/ReviewCard";
-import { AppShell, LynivMark } from "@/components/AppShell";
+import { AppShell, LynivMark, useMyProfile } from "@/components/AppShell";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { ShareReviewDialog } from "@/components/ShareReviewDialog";
@@ -120,7 +120,12 @@ function AlbumPage() {
                   {counts.map((c) => <div key={c.id} className={c.bg} style={{ width: `${(c.n / total) * 100}%` }} />)}
                 </div>
                 <div className="mt-3 grid grid-cols-2 gap-2 text-xs tabular-nums">
-                  {counts.map((c) => <span key={c.id} className={c.text}>{c.emoji} {c.name}: {c.n}</span>)}
+                  {counts.map((c) => (
+                    <span key={c.id} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium", c.text)}>
+                      <span className="truncate">{c.name}:</span>
+                      <span className="font-bold">{c.n}</span>
+                    </span>
+                  ))}
                 </div>
               </div>
             )}
@@ -197,8 +202,11 @@ function SignInModal({ open, onClose }: { open: boolean; onClose: () => void }) 
   );
 }
 
+const SLIDER_TIERS = [...TIERS].reverse();
+
 function VoteWidget({ albumId }: { albumId: string }) {
   const { session, loading } = useAuth();
+  const { data: myProfile } = useMyProfile();
   const uid = session?.user.id;
   const qc = useQueryClient();
   const [showAuth, setShowAuth] = useState(false);
@@ -235,33 +243,90 @@ function VoteWidget({ albumId }: { albumId: string }) {
 
   const guest = !loading && !uid;
   const guard = () => { if (guest) { setShowAuth(true); return true; } return false; };
+  const selectedIndex = tier ? SLIDER_TIERS.findIndex((item) => item.id === tier) : -1;
+  const activeTier = selectedIndex >= 0 ? SLIDER_TIERS[selectedIndex] : undefined;
+  const handleName = myProfile?.display_name || myProfile?.username || "Your vibe";
 
   return (
-    <div className="rounded-xl bg-card p-4">
-      <p className="mb-3 font-display text-lg font-bold">{mine.data ? "Your vibe" : "Drop it in a tier"}</p>
-      <div className="grid grid-cols-2 gap-2">
-        {TIERS.map((t) => {
-          const Icon = t.icon;
+    <div className="rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {myProfile?.avatar_url ? (
+            <img
+              src={myProfile.avatar_url}
+              alt={handleName}
+              className="h-8 w-8 shrink-0 rounded-full object-cover"
+            />
+          ) : (
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-elevated text-xs font-bold text-foreground">
+              {(handleName[0] || "L").toUpperCase()}
+            </div>
+          )}
+          <span className="truncate text-sm font-bold text-foreground">
+            {myProfile?.username ? `@${myProfile.username}` : mine.data ? "Your vibe" : "Drop it in a tier"}
+          </span>
+        </div>
+        {activeTier && (
+          <span className={cn("shrink-0 text-xs font-bold", activeTier.text)}>
+            {activeTier.name}
+          </span>
+        )}
+      </div>
+
+      {/* Sliding segmented pill switch */}
+      <div
+        role="radiogroup"
+        aria-label="Choose a vibe tier"
+        onKeyDown={(e) => {
+          if (e.key !== "ArrowRight" && e.key !== "ArrowDown" && e.key !== "ArrowLeft" && e.key !== "ArrowUp") return;
+          e.preventDefault();
+          if (guard()) return;
+          const idx = selectedIndex;
+          const delta = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
+          const next = SLIDER_TIERS[(idx + delta + SLIDER_TIERS.length) % SLIDER_TIERS.length];
+          if (next) setTier(next.id);
+        }}
+        className="relative grid grid-cols-4 rounded-2xl border border-border/70 bg-elevated p-1"
+      >
+        {selectedIndex >= 0 && activeTier && (
+          <div
+            aria-hidden="true"
+            className={cn(
+              "pointer-events-none absolute inset-y-1 left-1 rounded-xl shadow-sm transition-transform duration-300 ease-out",
+              activeTier.bg,
+            )}
+            style={{
+              width: "calc((100% - 8px) / 4)",
+              transform: `translateX(${selectedIndex * 100}%)`,
+            }}
+          />
+        )}
+
+        {SLIDER_TIERS.map((t) => {
           const on = tier === t.id;
           return (
             <button
               key={t.id}
               type="button"
-              aria-pressed={on}
+              role="radio"
+              aria-checked={on}
               onClick={() => { if (!guard()) setTier(t.id); }}
               className={cn(
-                "flex flex-col items-start gap-1 rounded-lg border-2 p-3 text-left transition-all hover:scale-[1.02]",
-                on ? `${t.border} ${t.soft}` : "border-transparent bg-elevated",
+                "relative z-10 flex min-w-0 items-center justify-center rounded-xl px-2 py-2.5 text-center transition-colors",
+                on ? "text-primary-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              <Icon className={cn("h-5 w-5", t.text)} />
-              <span className="text-sm font-bold">{t.emoji} {t.name}</span>
-              <span className="text-[11px] leading-tight text-muted-foreground">{t.blurb}</span>
+              <span className="text-[11px] font-bold leading-tight">{t.name}</span>
             </button>
           );
         })}
       </div>
-      <div className="relative mt-3">
+
+      <p className="mt-2 min-h-[1rem] text-xs text-muted-foreground">
+        {activeTier ? activeTier.blurb : "Slide between tiers to rate this album."}
+      </p>
+
+      <div className="relative mt-3 border-b border-border/70 pb-1">
         <textarea
           aria-label="Write your review"
           value={body}
@@ -269,20 +334,25 @@ function VoteWidget({ albumId }: { albumId: string }) {
           onChange={(e) => setBody(e.target.value)}
           onFocus={guard}
           readOnly={guest}
-          placeholder="Say it in a tweet…"
+          placeholder="Write your review here…"
           rows={3}
-          className="w-full resize-none rounded-lg bg-elevated p-3 pb-7 text-sm outline-none ring-primary focus:ring-2"
+          className="w-full resize-none rounded-lg bg-transparent py-2 pr-14 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring"
         />
-        <span className="pointer-events-none absolute bottom-3 right-3 text-[10px] tabular-nums text-muted-foreground">{body.length}/280</span>
+        <span className="pointer-events-none absolute bottom-2 right-1 text-[11px] tabular-nums text-muted-foreground">
+          {body.length}/280
+        </span>
       </div>
-      <button
-        type="button"
-        onClick={() => { if (!guard()) save.mutate(); }}
-        disabled={(!guest && !tier) || save.isPending}
-        className="mt-3 w-full rounded-full bg-primary py-3 text-sm font-bold text-primary-foreground transition hover:scale-[1.02] disabled:opacity-40"
-      >
-        {save.isPending ? "Saving…" : mine.data ? "Update review" : "Log it"}
-      </button>
+
+      <div className="mt-3 flex justify-end">
+        <button
+          type="button"
+          onClick={() => { if (!guard()) save.mutate(); }}
+          disabled={(!guest && !tier) || save.isPending}
+          className="rounded-full bg-primary px-6 py-2 text-sm font-bold text-primary-foreground transition hover:scale-[1.02] hover:opacity-95 disabled:opacity-40"
+        >
+          {save.isPending ? "Saving…" : mine.data ? "Update" : "Post"}
+        </button>
+      </div>
       <SignInModal open={showAuth} onClose={() => setShowAuth(false)} />
     </div>
   );

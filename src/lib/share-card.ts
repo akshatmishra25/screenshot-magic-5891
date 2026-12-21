@@ -137,16 +137,136 @@ function drawCover(
   ctx.restore();
 }
 
+function drawCanvasTierGlyph(
+  ctx: CanvasRenderingContext2D,
+  tier: TierId,
+  cx: number,
+  cy: number,
+  size: number,
+  color: string,
+) {
+  const s = size / 24;
+  ctx.save();
+  ctx.translate(cx - size / 2, cy - size / 2);
+  ctx.scale(s, s);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 2.1;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+
+  if (tier === "holy_grail") {
+    ctx.beginPath();
+    ctx.moveTo(3.5, 17.5);
+    ctx.lineTo(2.5, 7.5);
+    ctx.lineTo(7.8, 11.2);
+    ctx.lineTo(12, 4.5);
+    ctx.lineTo(16.2, 11.2);
+    ctx.lineTo(21.5, 7.5);
+    ctx.lineTo(20.5, 17.5);
+    ctx.closePath();
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    ctx.fill();
+    ctx.restore();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(4.5, 20);
+    ctx.lineTo(19.5, 20);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(12, 13.5, 1.1, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (tier === "active_rotation") {
+    ctx.beginPath();
+    ctx.arc(12, 12, 9, 0, Math.PI * 2);
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.fill();
+    ctx.restore();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(12, 12, 5.8, Math.PI * 1.25, Math.PI * 1.75);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(12, 12, 5.8, Math.PI * 0.25, Math.PI * 0.75);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(12, 12, 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (tier === "lofi_beats") {
+    ctx.beginPath();
+    ctx.arc(12, 12, 8, Math.PI, 0);
+    ctx.stroke();
+
+    roundRectPath(ctx, 3, 13.5, 4, 6.5, 2);
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.fill();
+    ctx.restore();
+    ctx.stroke();
+
+    roundRectPath(ctx, 17, 13.5, 4, 6.5, 2);
+    ctx.save();
+    ctx.globalAlpha = 0.22;
+    ctx.fill();
+    ctx.restore();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(9.5, 14.5);
+    ctx.lineTo(9.5, 16.5);
+    ctx.moveTo(12, 13.5);
+    ctx.lineTo(12, 17.5);
+    ctx.moveTo(14.5, 14.5);
+    ctx.lineTo(14.5, 16.5);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(11, 5.5);
+    ctx.lineTo(6.5, 9);
+    ctx.lineTo(3.5, 9);
+    ctx.lineTo(3.5, 15);
+    ctx.lineTo(6.5, 15);
+    ctx.lineTo(11, 18.5);
+    ctx.closePath();
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    ctx.fill();
+    ctx.restore();
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(15.5, 9.5);
+    ctx.lineTo(20.5, 14.5);
+    ctx.moveTo(20.5, 9.5);
+    ctx.lineTo(15.5, 14.5);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
 function drawTierPill(
   ctx: CanvasRenderingContext2D,
+  tierId: TierId,
   label: string,
   accent: string,
   x: number,
   y: number,
   align: "left" | "center",
 ): number {
-  ctx.font = "800 24px Manrope, sans-serif";
-  const chipW = Math.max(ctx.measureText(label).width * 1.06, 150) + 56;
+  ctx.font = "800 22px Manrope, sans-serif";
+  const textW = ctx.measureText(label).width;
+  const iconSize = 24;
+  const iconGap = 12;
+  const padX = 24;
+  const chipW = Math.max(padX * 2 + iconSize + iconGap + textW, 170);
   const chipH = 46;
   const boxX = align === "center" ? x - chipW / 2 : x;
 
@@ -161,10 +281,16 @@ function drawTierPill(
   ctx.stroke();
   ctx.restore();
 
+  const contentW = iconSize + iconGap + textW;
+  const startX = boxX + (chipW - contentW) / 2;
+  const centerY = y + chipH / 2;
+
+  drawCanvasTierGlyph(ctx, tierId, startX + iconSize / 2, centerY, iconSize, accent);
+
   ctx.fillStyle = accent;
-  ctx.textAlign = "center";
+  ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(label, boxX + chipW / 2, y + chipH / 2 + 1);
+  ctx.fillText(label, startX + iconSize + iconGap, centerY + 1);
   ctx.textBaseline = "alphabetic";
   return chipH;
 }
@@ -297,7 +423,7 @@ export async function renderShareCard(data: ShareCardData): Promise<HTMLCanvasEl
   drawWordmark(ctx, wordmarkImg, innerRight, headerY + avatarSize / 2, accent);
 
   const trimmedBody = data.body?.trim() ?? "";
-  const chipLabel = `${tier.emoji}  ${tier.name.toUpperCase()}`;
+  const chipLabel = tier.name.toUpperCase();
 
   if (trimmedBody) {
     // Editorial two-zone layout: album + meta on top, airy quote below
@@ -309,7 +435,7 @@ export async function renderShareCard(data: ShareCardData): Promise<HTMLCanvasEl
     const metaW = innerRight - metaX;
     let metaY = coverY + 28;
 
-    const pillH = drawTierPill(ctx, chipLabel, accent, metaX, metaY, "left");
+    const pillH = drawTierPill(ctx, data.tier, chipLabel, accent, metaX, metaY, "left");
     metaY += pillH + 54;
 
     const titleFontSize = data.album.title.length > 26 ? 40 : 48;
@@ -367,7 +493,7 @@ export async function renderShareCard(data: ShareCardData): Promise<HTMLCanvasEl
     drawCover(ctx, coverImg, coverX, coverY, coverSize, 32, data.album.hues);
 
     const pillY = coverY + coverSize + 48;
-    const pillH = drawTierPill(ctx, chipLabel, accent, W / 2, pillY, "center");
+    const pillH = drawTierPill(ctx, data.tier, chipLabel, accent, W / 2, pillY, "center");
 
     const titleY = pillY + pillH + 62;
     ctx.fillStyle = "#f5f5f5";
@@ -565,10 +691,11 @@ export async function renderProfileShareCard(data: ProfileShareCardData): Promis
       const artistLine = wrapText(ctx, `${item.album.artist} · ${item.album.year}`, contentW, 1)[0] ?? item.album.artist;
       ctx.fillText(artistLine, contentX, rowY + 70);
 
-      // Compact tier tag
+      // Compact tier tag with vector emblem
+      drawCanvasTierGlyph(ctx, item.tier, contentX + 9, rowY + 95, 18, accent);
       ctx.fillStyle = accent;
       ctx.font = "800 17px Manrope, sans-serif";
-      ctx.fillText(`${tier.emoji} ${tier.name.toUpperCase()}`, contentX, rowY + 100);
+      ctx.fillText(tier.name.toUpperCase(), contentX + 25, rowY + 101);
 
       // Review excerpt
       const excerpt = item.body?.trim() ? `“${item.body.trim()}”` : tier.blurb;
@@ -598,15 +725,15 @@ export async function profileShareCardToBlob(data: ProfileShareCardData): Promis
 
 export function buildProfileShareCaption(
   data: ProfileShareCardData,
-  profileUrl: string,
+  profileUrl?: string,
 ): string {
   const name = data.profile.display_name || data.profile.username;
-  if (data.topReviews.length === 0) {
-    return `Check out ${name} (@${data.profile.username}) on Lyniv: ${profileUrl}`;
-  }
-  const picks = data.topReviews
-    .slice(0, 3)
-    .map((r) => `${tierById(r.tier).emoji} ${r.album.title} — ${r.album.artist}`)
-    .join(" · ");
-  return `${name} (@${data.profile.username}) on Lyniv — Top reviews: ${picks}\n${profileUrl}`;
+  const base =
+    data.topReviews.length === 0
+      ? `Check out ${name} (@${data.profile.username}) on Lyniv`
+      : `${name} (@${data.profile.username}) on Lyniv — Top reviews: ${data.topReviews
+          .slice(0, 3)
+          .map((r) => `${r.album.title} — ${r.album.artist} (${tierById(r.tier).name})`)
+          .join(" · ")}`;
+  return profileUrl ? `${base}\n${profileUrl}` : base;
 }

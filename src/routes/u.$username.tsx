@@ -29,6 +29,7 @@ import { FollowListDialog } from "@/components/FollowListDialog";
 import { ProfileReviewListItem } from "@/components/ProfileReviewListItem";
 import { ShareProfileDialog } from "@/components/ShareProfileDialog";
 import { ShareReviewDialog } from "@/components/ShareReviewDialog";
+import { TierGlyph } from "@/components/TierIcon";
 import type { ShareCardData } from "@/lib/share-card";
 import { SPOTIFY_BUSINESS_TIER } from "@/lib/feature-flags";
 import { disconnectSpotifyLink, getSpotifyLinkStatus, startSpotifyLink } from "@/lib/spotify-link.functions";
@@ -479,7 +480,7 @@ function ProfilePage() {
                     <option value="all">All Reviews</option>
                     {TIERS.map((t) => (
                       <option key={t.id} value={t.id}>
-                        {t.emoji} {t.name}
+                        {t.name}
                       </option>
                     ))}
                   </select>
@@ -585,16 +586,23 @@ function ProfilePage() {
             <div className="scrollbar-none flex gap-2 overflow-x-auto pb-2">
               {TIERS.map((t) => {
                 const n = list.filter((r) => r.tier === t.id).length;
+                const active = tierTab === t.id;
                 return (
                   <button
                     key={t.id}
+                    type="button"
+                    aria-pressed={active}
                     onClick={() => setTierTab(t.id)}
                     className={cn(
-                      "shrink-0 rounded-full px-4 py-2 text-sm font-bold transition",
-                      tierTab === t.id ? `${t.bg} text-primary-foreground` : "bg-elevated text-foreground hover:bg-muted",
+                      "inline-flex shrink-0 items-center gap-2 rounded-full border px-4 py-2 text-sm font-bold transition",
+                      active
+                        ? `${t.bg} border-transparent text-primary-foreground`
+                        : "border-border/70 bg-elevated text-foreground hover:bg-muted",
                     )}
                   >
-                    {t.emoji} {t.name} <span className="tabular-nums opacity-70">{n}</span>
+                    <TierGlyph tier={t.id} className={cn("h-4 w-4", active ? "text-primary-foreground" : t.text)} />
+                    <span>{t.name}</span>
+                    <span className="tabular-nums opacity-75">{n}</span>
                   </button>
                 );
               })}

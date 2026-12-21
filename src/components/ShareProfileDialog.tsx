@@ -130,9 +130,12 @@ export function ShareProfileDialog({ open, onOpenChange, profile, reviews, stats
 
   const safeUsername = profile.username.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "profile";
   const displayName = profile.display_name || profile.username;
+  const shareText = cardData
+    ? buildProfileShareCaption(cardData)
+    : `Check out ${displayName} (@${profile.username}) on Lyniv`;
   const caption = cardData
     ? buildProfileShareCaption(cardData, profileUrl)
-    : `Check out ${displayName} (@${profile.username}) on Lyniv: ${profileUrl}`;
+    : `${shareText}\n${profileUrl}`;
 
   const download = async () => {
     if (!cardData) return;
@@ -159,14 +162,14 @@ export function ShareProfileDialog({ open, onOpenChange, profile, reviews, stats
           await nav.share({
             files: [file],
             title: `${displayName} (@${profile.username}) on Lyniv`,
-            text: caption,
+            text: shareText,
             url: profileUrl,
           });
           return;
         }
         await nav.share({
           title: `${displayName} (@${profile.username}) on Lyniv`,
-          text: caption,
+          text: shareText,
           url: profileUrl,
         });
         return;

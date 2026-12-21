@@ -39,25 +39,26 @@ describe("selectTopProfileReviews", () => {
 });
 
 describe("buildProfileShareCaption", () => {
-  it("includes display name, handle, top reviews, and profile URL", () => {
+  it("includes display name, handle, top reviews, and profile URL once when provided", () => {
     const currents = getAlbumSync("currents")!;
     const igor = getAlbumSync("igor")!;
+    const cardData = {
+      profile: { username: "akshat", display_name: "Akshat Mishra", avatar_url: null, bio: null },
+      stats: { reviewsCount: 2, likesCount: 7, followersCount: 4 },
+      topReviews: [
+        { album: currents, tier: "holy_grail" as const, body: "Zero skips.", likeCount: 5 },
+        { album: igor, tier: "active_rotation" as const, body: null, likeCount: 2 },
+      ],
+    };
 
-    const caption = buildProfileShareCaption(
-      {
-        profile: { username: "akshat", display_name: "Akshat Mishra", avatar_url: null, bio: null },
-        stats: { reviewsCount: 2, likesCount: 7, followersCount: 4 },
-        topReviews: [
-          { album: currents, tier: "holy_grail", body: "Zero skips.", likeCount: 5 },
-          { album: igor, tier: "active_rotation", body: null, likeCount: 2 },
-        ],
-      },
-      "https://lyniv.vercel.app/u/akshat",
-    );
+    const withoutUrl = buildProfileShareCaption(cardData);
+    expect(withoutUrl).toContain("Akshat Mishra (@akshat)");
+    expect(withoutUrl).toContain("Currents — Tame Impala");
+    expect(withoutUrl).toContain("IGOR — Tyler, The Creator");
+    expect(withoutUrl).not.toContain("https://lyniv.vercel.app");
 
-    expect(caption).toContain("Akshat Mishra (@akshat)");
-    expect(caption).toContain("Currents — Tame Impala");
-    expect(caption).toContain("IGOR — Tyler, The Creator");
-    expect(caption).toContain("https://lyniv.vercel.app/u/akshat");
+    const url = "https://lyniv.vercel.app/u/akshat";
+    const withUrl = buildProfileShareCaption(cardData, url);
+    expect(withUrl.split(url)).toHaveLength(2);
   });
 });

@@ -5,6 +5,7 @@ import { TIERS } from "@/lib/tiers";
 import { musicSource, getAlbumSync } from "@/lib/albums";
 import { AlbumCover } from "@/components/AlbumCover";
 import { LynivWordmark } from "@/components/AppShell";
+import { TierMedallion } from "@/components/TierIcon";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/")({
@@ -81,16 +82,13 @@ function Landing() {
         </div>
       </section>
       <section className="mx-auto grid max-w-6xl gap-3 px-6 pb-20 sm:grid-cols-2 md:grid-cols-4 md:px-12">
-        {TIERS.map((t) => {
-          const Icon = t.icon;
-          return (
-            <div key={t.id} className="rounded-xl bg-card p-5">
-              <Icon className={`h-7 w-7 ${t.text}`} />
-              <p className="mt-3 font-display text-lg font-bold">{t.emoji} {t.name}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{t.blurb}</p>
-            </div>
-          );
-        })}
+        {TIERS.map((t) => (
+          <div key={t.id} className="rounded-xl border border-border/70 bg-card p-5">
+            <TierMedallion tier={t.id} size="lg" active />
+            <p className="mt-4 font-display text-lg font-bold">{t.name}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{t.blurb}</p>
+          </div>
+        ))}
       </section>
     </div>
   );
